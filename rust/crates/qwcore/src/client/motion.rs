@@ -512,6 +512,7 @@ pub fn add_players(to: &mut Solids, p: &Parser, m: &Motion) {
             to.ents.push(Physent {
                 model: PLAYER_BOX,
                 origin: m.player(j, s).origin,
+                ..Physent::default()
             });
             to.numbers.push(0);
         }

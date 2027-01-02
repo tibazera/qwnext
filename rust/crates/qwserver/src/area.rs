@@ -1,5 +1,7 @@
 use super::*;
-use qwcore::world::collision::{PLAYER_BOX, Physent, Trace};
+use physics::{ITEM, MONSTER, ONGROUND, flags, set_flags};
+pub(super) use qwcore::world::collision::Trace;
+use qwcore::world::collision::{PLAYER_BOX, Physent};
 pub(super) fn add(a: Vec3, b: Vec3) -> Vec3 {
     std::array::from_fn(|i| a[i] + b[i])
 }
@@ -9,50 +11,91 @@ pub(super) fn sub(a: Vec3, b: Vec3) -> Vec3 {
 pub(super) fn dot(a: Vec3, b: Vec3) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
-pub(super) fn bounds(v: &Game, e: i32) -> Result<(Vec3, Vec3)> {
-    Ok((v.ev(e, v.field(b"mins"))?, v.ev(e, v.field(b"maxs"))?))
+pub(super) fn bounds(v: &Game, w: &World, e: i32) -> Result<(Vec3, Vec3)> {
+    Ok((v.ev(e, w.f.mins)?, v.ev(e, w.f.maxs)?))
 }
 pub(super) fn size(v: &mut Game, w: &mut World, e: i32, min: Vec3, max: Vec3) -> Result<()> {
-    if (0..3).any(|i| min[i] > max[i]) {
-        return Err(error("backwards mins/maxs"));
-    }
-    v.set_ev(e, v.field(b"mins"), min)?;
-    v.set_ev(e, v.field(b"maxs"), max)?;
-    v.set_ev(e, v.field(b"size"), sub(max, min))?;
+    v.set_ev(e, w.f.mins, min)?;
+    v.set_ev(e, w.f.maxs, max)?;
+    v.set_ev(e, w.f.size, sub(max, min))?;
     link(v, w, e)
 }
-pub(super) fn link(v: &mut Game, w: &mut World, e: i32) -> Result<()> {
-    for node in &mut w.links {
-        node.retain(|&x| x != e);
+fn unlink(w: &mut World, e: i32) {
+    if let Some((node, list)) = w.edict(e).at.take() {
+        w.links[node][list].retain(|&x| x != e)
     }
+}
+/// A new entity: the lowest slot that died more than half a second ago, or a new one.
+pub(super) fn spawn(v: &mut Game, w: &mut World) -> Result<i32> {
+    for e in CLIENTS + 1..v.edict_count() {
+        let freed = w.edict(e).freed;
+        // The first seconds of a map free and ask for many.
+        if !v.alive(e) && (freed < 2. || w.time - freed > 0.5) {
+            v.revive(e)?;
+            w.edict(e).ran = 0.;
+            return Ok(e);
+        }
+    }
+    let e = v.append()?;
+    *w.edict(e) = Edict::default();
+    Ok(e)
+}
+/// It is gone, but what still points at it finds its fields, most of them as they were.
+pub(super) fn free(v: &mut Game, w: &mut World, e: i32) -> Result<()> {
+    unlink(w, e);
+    v.bury(e)?;
+    let f = &w.f;
+    for word in [
+        f.model,
+        f.takedamage,
+        f.modelindex,
+        f.colormap,
+        f.skin,
+        f.frame,
+        f.health,
+        f.classname,
+        f.solid,
+    ] {
+        v.set_ei(e, word, 0)?
+    }
+    v.set_ev(e, f.origin, [0.; 3])?;
+    v.set_ev(e, f.angles, [0.; 3])?;
+    v.set_ef(e, f.nextthink, -1.)?;
+    w.edict(e).freed = f64::from(w.time as f32); // kept as a single number
+    Ok(())
+}
+pub(super) fn link(v: &mut Game, w: &mut World, e: i32) -> Result<()> {
+    unlink(w, e);
     if e == 0 || !v.alive(e) {
         return Ok(());
     }
-    let org = v.ev(e, v.field(b"origin"))?;
-    let (lo, hi) = bounds(v, e)?;
-    let pad = if v.ef(e, v.field(b"flags"))? as i32 & 256 != 0 {
+    let org = v.ev(e, w.f.origin)?;
+    let (lo, hi) = bounds(v, w, e)?;
+    let pad = if v.ef(e, w.f.flags)? as i32 & ITEM != 0 {
         [15., 15., 0.]
     } else {
         [1.; 3]
     };
-    v.set_ev(e, v.field(b"absmin"), sub(add(org, lo), pad))?;
-    v.set_ev(e, v.field(b"absmax"), add(add(org, hi), pad))?;
-    if v.ef(e, v.field(b"solid"))? != 0. {
+    v.set_ev(e, w.f.absmin, sub(add(org, lo), pad))?;
+    v.set_ev(e, w.f.absmax, add(add(org, hi), pad))?;
+    if v.ef(e, w.f.solid)? != 0. {
         let mut index = 0;
         let (mut min, mut max) = world_bounds(w)?;
         for _ in 0..4 {
             let (axis, dist) = split(min, max);
-            if v.ev(e, v.field(b"absmin"))?[axis] > dist {
+            if v.ev(e, w.f.absmin)?[axis] > dist {
                 min[axis] = dist;
                 index = index * 2 + 1;
-            } else if v.ev(e, v.field(b"absmax"))?[axis] < dist {
+            } else if v.ev(e, w.f.absmax)?[axis] < dist {
                 max[axis] = dist;
                 index = index * 2 + 2;
             } else {
                 break;
             }
         }
-        w.links[index].push(e)
+        let list = usize::from(v.ef(e, w.f.solid)? == 1.);
+        w.links[index][list].push(e);
+        w.edict(e).at = Some((index, list))
     }
     Ok(())
 }
@@ -80,16 +123,12 @@ pub(super) fn query(v: &Game, w: &World, lo: Vec3, hi: Vec3, kind: Query) -> Res
     let mut stack = vec![(0usize, min, max)];
     let mut list = vec![];
     while let Some((index, mut min, mut max)) = stack.pop() {
-        for &e in &w.links[index] {
-            if !v.alive(e) {
+        for &e in &w.links[index][usize::from(kind == Query::Triggers)] {
+            if v.ef(e, w.f.solid)? == 0. {
                 continue;
             }
-            let solid = v.ef(e, v.field(b"solid"))?;
-            if solid == 0. || (solid == 1.) != (kind == Query::Triggers) {
-                continue;
-            }
-            let a = v.ev(e, v.field(b"absmin"))?;
-            let b = v.ev(e, v.field(b"absmax"))?;
+            let a = v.ev(e, w.f.absmin)?;
+            let b = v.ev(e, w.f.absmax)?;
             if (0..3).all(|i| lo[i] <= b[i] && hi[i] >= a[i]) {
                 list.push(e);
             }
@@ -116,25 +155,25 @@ pub(super) fn query(v: &Game, w: &World, lo: Vec3, hi: Vec3, kind: Query) -> Res
     }
     Ok(list)
 }
-pub(super) fn solids(v: &Game, w: &World, pass: i32) -> Result<(Vec<Physent>, Vec<i32>)> {
+pub(super) fn solids(v: &Game, w: &World, pass: i32, p: Vec3) -> Result<(Vec<Physent>, Vec<i32>)> {
     let mut list = vec![Physent::default()];
     let mut ids = vec![0];
-    let p = v.ev(pass, v.field(b"origin"))?;
     for e in query(v, w, sub(p, [256.; 3]), add(p, [256.; 3]), Query::Player)? {
         if list.len() == 2048 {
             break;
         }
-        if !v.alive(e) || e == pass || (pass != 0 && v.ei(e, v.field(b"owner"))? == pass) {
+        if e == pass || v.ei(e, w.f.owner)? == pass {
             continue;
         }
-        let model = match v.ef(e, v.field(b"solid"))? as i32 {
-            4 => (v.ef(e, v.field(b"modelindex"))? as i32).saturating_sub(1),
-            2 | 3 => PLAYER_BOX,
+        let (model, size) = match v.ef(e, w.f.solid)? as i32 {
+            4 => ((v.ef(e, w.f.modelindex)? as i32).saturating_sub(1), None),
+            2 | 3 => (PLAYER_BOX, Some(bounds(v, w, e)?)),
             _ => continue,
         };
         list.push(Physent {
             model,
-            origin: v.ev(e, v.field(b"origin"))?,
+            origin: v.ev(e, w.f.origin)?,
+            size,
         });
         ids.push(e)
     }
@@ -172,31 +211,32 @@ pub(super) fn trace(
         if t.allsolid {
             break;
         }
-        let brush = v.ef(e, v.field(b"solid"))? == 4.;
-        if e == pass || (!brush && mode & NO_MONSTERS != 0) {
+        let solid = v.ef(e, w.f.solid)?;
+        let brush = solid == 4.;
+        if e == pass || solid == 1. || (!brush && mode & NO_MONSTERS != 0) {
             continue;
         }
-        if pass != 0
-            && (v.ei(pass, v.field(b"owner"))? == e
-                || v.ei(e, v.field(b"owner"))? == pass
-                || (v.ev(pass, v.field(b"size"))?[0] != 0. && v.ev(e, v.field(b"size"))?[0] == 0.))
+        // With the world to ignore, as most traces of the game have, this leaves out everything without an owner.
+        if v.ei(pass, w.f.owner)? == e
+            || v.ei(e, w.f.owner)? == pass
+            || (v.ev(pass, w.f.size)?[0] != 0. && v.ev(e, w.f.size)?[0] == 0.)
         {
             continue;
         }
-        let (lo, hi) = if v.ef(e, v.field(b"flags"))? as i32 & 32 != 0 {
+        let (lo, hi) = if v.ef(e, w.f.flags)? as i32 & MONSTER != 0 {
             expanded
         } else {
             hull
         };
-        let p = v.ev(e, v.field(b"origin"))?;
+        let p = v.ev(e, w.f.origin)?;
         let mut hit = if brush {
-            let model = v.ef(e, v.field(b"modelindex"))? as usize;
+            let model = v.ef(e, w.f.modelindex)? as usize;
             model
                 .checked_sub(1)
                 .and_then(|i| w.collision.trace_model(i, p, lo, hi, start, end))
                 .ok_or_else(|| error("bad brush model"))?
         } else {
-            let (a, b) = bounds(v, e)?;
+            let (a, b) = bounds(v, w, e)?;
             let mut hit = Collision::trace_box(sub(a, hi), sub(b, lo), sub(start, p), sub(end, p));
             hit.endpos = add(hit.endpos, p);
             hit
@@ -210,18 +250,14 @@ pub(super) fn trace(
     }
     Ok(t)
 }
-pub(super) fn ground(v: &mut Game, e: i32, t: &Trace) -> Result<()> {
-    let flags = v.field(b"flags");
-    v.set_ef(e, flags, (v.ef(e, flags)? as i32 | 512) as f32)?;
-    v.set_ei(
-        e,
-        v.field(b"groundentity"),
-        t.ent.unwrap_or_default() as i32,
-    )
+pub(super) fn ground(v: &mut Game, w: &World, e: i32, t: &Trace) -> Result<()> {
+    let flags = flags(v, w, e)?;
+    set_flags(v, w, e, flags | ONGROUND)?;
+    v.set_ei(e, w.f.groundentity, t.ent.unwrap_or_default() as i32)
 }
 pub(super) fn bottom(v: &Game, w: &World, e: i32) -> Result<bool> {
-    let p = v.ev(e, v.field(b"origin"))?;
-    let (lo, hi) = bounds(v, e)?;
+    let p = v.ev(e, w.f.origin)?;
+    let (lo, hi) = bounds(v, w, e)?;
     let (lo, hi) = (add(lo, p), add(hi, p));
     let corners = [
         [lo[0], lo[1]],
@@ -255,66 +291,6 @@ pub(super) fn bottom(v: &Game, w: &World, e: i32) -> Result<bool> {
         if t.fraction == 1. || mid.endpos[2] - t.endpos[2] > 18. {
             return Ok(false);
         }
-    }
-    Ok(true)
-}
-pub(super) fn walk(v: &mut Game, w: &mut World, e: i32, delta: Vec3, drop: bool) -> Result<bool> {
-    let org = v.ev(e, v.field(b"origin"))?;
-    let flags = v.ef(e, v.field(b"flags"))? as i32;
-    if !drop && flags & 515 == 0 {
-        return Ok(false);
-    }
-    let fly = !drop && flags & 3 != 0;
-    let mut start = add(org, delta);
-    let mut end = start;
-    if fly {
-        start = org
-    } else if drop {
-        end[2] -= 256.
-    } else {
-        start[2] += 18.;
-        end[2] -= 18.
-    }
-    let mut t = trace(v, w, e, start, end, bounds(v, e)?, NORMAL)?;
-    if t.startsolid && !drop && !fly {
-        start[2] -= 18.;
-        t = trace(v, w, e, start, end, bounds(v, e)?, NORMAL)?
-    }
-    if t.allsolid || t.startsolid || (fly && t.fraction < 1.) {
-        return Ok(false);
-    }
-    let origin = v.field(b"origin");
-    if fly {
-        if flags & 2 != 0 && w.collision.point_contents(&t.endpos) == -1 {
-            return Ok(false);
-        }
-        v.set_ev(e, origin, t.endpos)?;
-    } else if t.fraction == 1. {
-        if drop || flags & 1024 == 0 {
-            return Ok(false);
-        }
-        v.set_ev(e, origin, add(org, delta))?;
-        v.set_ef(e, v.field(b"flags"), (flags & !512) as f32)?;
-    } else {
-        v.set_ev(e, origin, t.endpos)?;
-        if drop {
-            ground(v, e, &t)?
-        } else if bottom(v, w, e)? {
-            v.set_ef(e, v.field(b"flags"), (flags & !1024) as f32)?;
-            v.set_ei(
-                e,
-                v.field(b"groundentity"),
-                t.ent.unwrap_or_default() as i32,
-            )?;
-        } else if flags & 1024 == 0 {
-            v.set_ev(e, origin, org)?;
-            return Ok(false);
-        }
-    }
-    if drop {
-        link(v, w, e)?
-    } else {
-        physics::relink(v, w, e)?
     }
     Ok(true)
 }

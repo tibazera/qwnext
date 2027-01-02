@@ -39,7 +39,11 @@ impl Solids {
             };
             if model > 0 && !digits.is_empty() {
                 let model = real_of(&String::from_utf8_lossy(digits)) as i32;
-                s.ents.push(Physent { model, origin });
+                s.ents.push(Physent {
+                    model,
+                    origin,
+                    ..Physent::default()
+                });
                 s.numbers.push(number);
             }
         };

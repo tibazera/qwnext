@@ -83,6 +83,8 @@ impl Default for Trace {
 pub struct Physent {
     pub model: i32,
     pub origin: Vec3,
+    /// The mins and maxs of a [`PLAYER_BOX`] that is not the size of a player: only a server knows them.
+    pub size: Option<(Vec3, Vec3)>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -384,6 +386,18 @@ impl Collision {
         found
     }
 
+    /// Whether a player with the middle at `p` is inside this one.
+    pub fn inside(&self, ent: &Physent, p: &Vec3) -> bool {
+        let p = sub(p, &ent.origin);
+        match ent.size {
+            Some((mins, maxs)) => {
+                let (lo, hi) = (sub(&mins, &PLAYER_MAXS), sub(&maxs, &PLAYER_MINS));
+                (0..3).all(|i| p[i] - hi[i] < 0.0 && p[i] - lo[i] >= 0.0)
+            }
+            None => self.hull1_solid(ent.model, &p),
+        }
+    }
+
     /// Whether a player with the middle at `p` (from the origin of the model) is inside it.
     pub fn hull1_solid(&self, model: i32, p: &Vec3) -> bool {
         let head = if model == PLAYER_BOX {
@@ -564,7 +578,12 @@ impl Collision {
                 }
             }
             let (from, to) = (sub(start, &ent.origin), sub(end, &ent.origin));
-            let mut trace = Self::hull_trace(&self.planes, nodes, head, from, to);
+            let mut trace = match ent.size {
+                Some((mins, maxs)) => {
+                    Self::trace_box(sub(&mins, &PLAYER_MAXS), sub(&maxs, &PLAYER_MINS), from, to)
+                }
+                None => Self::hull_trace(&self.planes, nodes, head, from, to),
+            };
             if trace.startsolid {
                 trace.fraction = 0.;
             }

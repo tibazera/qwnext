@@ -23,6 +23,8 @@ mod net;
 pub use net::Host;
 mod area;
 mod builtins;
+mod monsters;
+mod offsets;
 mod physics;
 mod snapshot;
 #[derive(Debug)]
@@ -40,12 +42,22 @@ fn slot(e: i32) -> Result<usize> {
 pub struct World {
     pub safe_strafe: i32,
     pub movevars: [f32; 10],
+    told: [snapshot::Told; 32],
     players: [qwcore::world::pmove::PmoveState; 32],
     strafe: [qwcore::client::prediction::SafeStrafe; 32],
     active: [bool; 32],
-    links: [Vec<i32>; 31],
+    links: [[Vec<i32>; 2]; 31],
+    edicts: Vec<Edict>,
+    f: offsets::Fields,
+    g: offsets::Globals,
+    n: offsets::Functions,
+    /// The player the monsters look for now, since when, and its eyes then.
+    check: (i32, f64, Vec3),
     unreliable: [Vec<u8>; 32],
-    elapsed: f64,
+    /// When the last frame ran: 0 before the map has settled.
+    old_time: f64,
+    /// How long what runs now lasts.
+    frametime: f64,
     reliable: Vec<u8>,
     direct: [Vec<u8>; 32],
     multicast: Vec<u8>,
@@ -68,7 +80,22 @@ pub struct World {
     loading: bool,
 }
 
+/// What the server knows of an entity beside its fields.
+#[derive(Clone, Default)]
+struct Edict {
+    freed: f64,
+    ran: f64, // the time of the frame it ran in, once each
+    at: Option<(usize, usize)>,
+}
+
 impl World {
+    fn edict(&mut self, e: i32) -> &mut Edict {
+        let e = e.max(0) as usize;
+        if self.edicts.len() <= e {
+            self.edicts.resize(e + 1, Edict::default())
+        }
+        &mut self.edicts[e]
+    }
     fn flush_signon(&mut self) -> Result<()> {
         if self.signon.last().is_some_and(|v| v.len() >= 1450 - 512) {
             if self.signon.len() >= 15 {
@@ -174,6 +201,10 @@ fn parse_entity(v: &mut Game, e: i32, s: &mut &str) -> Result<()> {
         if key == "}" {
             return Ok(());
         }
+        if key.starts_with('_') {
+            token(s)?;
+            continue;
+        }
         if key.is_empty() {
             return Err(error("missing entity key"));
         }
@@ -243,11 +274,18 @@ impl Server {
             active: [false; 32],
             safe_strafe: 0,
             movevars: [800., 100., 320., 500., 10., 10., 10., 4., 4., 1.],
+            told: Default::default(),
             players: Default::default(),
             strafe: Default::default(),
             links: Default::default(),
             unreliable: Default::default(),
-            elapsed: 0.,
+            edicts: vec![],
+            f: Default::default(),
+            g: Default::default(),
+            n: Default::default(),
+            check: (0, 0., [0.; 3]),
+            old_time: 0.,
+            frametime: 0.1,
             reliable: vec![],
             direct: Default::default(),
             multicast: vec![],
@@ -278,8 +316,14 @@ impl Server {
         for n in [19, 20, 75, 76] {
             v.builtin(n, precache)?
         }
+        w.f = offsets::Fields::new(&v);
+        w.g = offsets::Globals::new(&v);
+        w.n = offsets::Functions::new(&v);
+        if w.g.this < 0 || w.g.other < 0 || w.g.time < 0 || w.g.frametime < 0 {
+            return Err(error("missing server globals"));
+        }
         for _ in 0..CLIENTS {
-            v.spawn()?;
+            v.append()?;
         }
         v.world_writable = true;
         v.set_s(v.global(b"mapname"), map.as_bytes().to_vec())?;
@@ -289,7 +333,7 @@ impl Server {
         for (key, x) in [("modelindex", 1.), ("solid", 4.), ("movetype", 7.)] {
             v.set_ef(0, v.field(key.as_bytes()), x)?
         }
-        let start = v.function(b"StartFrame");
+        let start = w.n.start_frame;
         physics::call(&mut v, &mut w, 0, 0, start)?;
         let mut first = true;
         loop {
@@ -298,7 +342,11 @@ impl Server {
                 "" if !first => break,
                 _ => return Err(error("expected entity")),
             }
-            let e = if first { 0 } else { v.spawn()? };
+            let e = if first {
+                0
+            } else {
+                area::spawn(&mut v, &mut w)?
+            };
             first = false;
             parse_entity(&mut v, e, &mut s)?;
             let class = v.string(v.ei(e, v.field(b"classname"))?)?;
@@ -307,10 +355,10 @@ impl Server {
             }
             let f = v.function(class);
             if e != 0 && (f == 0 || v.ef(e, v.field(b"spawnflags"))? as i32 & 2048 != 0) {
-                v.remove(e)?;
+                area::free(&mut v, &mut w, e)?;
                 continue;
             }
-            v.set_i(v.global(b"self"), e)?;
+            v.set_i(w.g.this, e)?;
             v.call(&mut Context::new(&mut w), f, 0)?;
             w.flush_signon()?;
         }
@@ -321,6 +369,7 @@ impl Server {
             server.physics(0.1)?;
             server.world.time += 0.1;
         }
+        server.world.old_time = server.world.time;
         let Self { vm: v, world: w } = &mut server;
         w.baselines
             .resize(v.edict_count() as usize, Entity::default());
@@ -349,6 +398,42 @@ impl Server {
         w.loading = false;
         Ok(server)
     }
+    /// A player joins: a fresh body, and the game puts it somewhere.
+    pub fn enter(&mut self, e: i32, name: &[u8]) -> Result<()> {
+        let i = slot(e)?;
+        let Self { vm: v, world: w } = self;
+        if w.n.put_in == 0 {
+            return Err(error("missing PutClientInServer"));
+        }
+        w.active[i] = true;
+        w.told[i] = Default::default();
+        v.revive(e)?;
+        w.edict(e).ran = 0.;
+        let name = v.new_string(name.to_vec())?;
+        v.set_ei(e, w.f.netname, name)?;
+        v.set_ef(e, w.f.colormap, e as f32)?;
+        v.set_ef(e, w.f.gravity, 1.)?;
+        v.set_ef(e, w.f.maxspeed, w.movevars[2].trunc())?;
+        physics::about(v, w, e, w.n.new_parms)?;
+        if w.g.parm1 >= 0 {
+            for (j, parm) in w.parms[i].iter_mut().enumerate() {
+                *parm = v.f(w.g.parm1 + j as i32)?
+            }
+        }
+        physics::about(v, w, e, w.n.connect)?;
+        physics::about(v, w, e, w.n.put_in)
+    }
+    /// What is to go to a player with the next packet and may be lost: sounds, sparks. It is the caller's then.
+    pub fn take_datagram(&mut self, e: i32) -> Vec<u8> {
+        slot(e).map_or_else(
+            |_| vec![],
+            |i| std::mem::take(&mut self.world.unreliable[i]),
+        )
+    }
+    /// The same for what must arrive.
+    pub fn take_reliable(&mut self, e: i32) -> Vec<u8> {
+        slot(e).map_or_else(|_| vec![], |i| std::mem::take(&mut self.world.direct[i]))
+    }
     pub fn frame(&mut self, dt: f64) -> Result<()> {
         if !dt.is_finite() || dt < 0. {
             return Err(error("invalid frame time"));
@@ -356,23 +441,18 @@ impl Server {
         if !(self.world.time + dt).is_finite() {
             return Err(error("clock overflow"));
         }
-        self.world.time += dt;
-        self.world.elapsed += dt;
-        if self.world.elapsed < 0.013 {
+        let w = &mut self.world;
+        w.time += dt;
+        // sv_mintic and sv_maxtic are single numbers, and compared as such.
+        let dt = w.time - w.old_time;
+        if dt < f64::from(0.013f32) {
             return Ok(());
         }
-        let dt = std::mem::take(&mut self.world.elapsed).min(0.1);
-        self.physics(dt)
+        w.old_time = w.time;
+        self.physics(dt.min(f64::from(0.1f32)))
     }
     fn physics(&mut self, dt: f64) -> Result<()> {
-        let Self { vm: v, world: w } = self;
-        v.set_f(v.global(b"time"), w.time as f32)?;
-        v.set_f(v.global(b"frametime"), dt as f32)?;
-        v.set_i(v.global(b"self"), 0)?;
-        v.set_i(v.global(b"other"), 0)?;
-        let f = v.function(b"StartFrame");
-        physics::call(v, w, 0, 0, f)?;
-        physics::run(v, w, dt as f32)?;
-        Ok(())
+        self.world.frametime = dt;
+        physics::run(&mut self.vm, &mut self.world)
     }
 }

@@ -164,6 +164,12 @@ pub struct Sight {
     vis: Vec<u8>,
     seen: Vec<bool>,
     from: Option<usize>,
+    /// On a plane is behind it, as MVDSV has it; the client takes it for the front.
+    behind: bool,
+    /// Who hears whom, a bit for each leaf but the solid one; nothing when the map is too large for it.
+    heard: Vec<u64>,
+    /// Leaves that count there: those of doors come after them.
+    rooms: usize,
 }
 struct SightNode {
     normal: [f32; 3],
@@ -176,7 +182,10 @@ impl Sight {
         if !bsp.starts_with(b"BSP2") {
             return None;
         }
-        Self::load_map(bsp)
+        Some(Self {
+            behind: false,
+            ..Self::load_map(bsp)?
+        })
     }
     /// Server visibility also accepts the short children of BSP29 and 2PSB's short bounds.
     pub fn load_map(bsp: &[u8]) -> Option<Self> {
@@ -195,7 +204,7 @@ impl Sight {
         let (vis, size) = lumps[4];
         let nodes = lumps[5].1 / node_size;
         let leaves = lumps[10].1 / leaf_size;
-        if size == 0 || nodes == 0 || leaves == 0 {
+        if nodes == 0 || leaves == 0 {
             return None;
         }
         let mut all = Vec::with_capacity(nodes);
@@ -229,26 +238,181 @@ impl Sight {
                 kids,
             });
         }
-        Some(Self {
+        let mut sight = Self {
             nodes: all,
             lists: (0..leaves)
                 .map(|i| r.i32(lumps[10].0 + i * leaf_size + 4))
                 .collect(),
             vis: bsp[vis..vis + size].to_vec(),
+            behind: true,
             ..Self::default()
-        })
+        };
+        // MVDSV makes this table only for maps where it stays under a megabyte.
+        let (model, size) = lumps[14];
+        let rooms = if size < 64 {
+            0
+        } else {
+            r.u32(model + 52) as usize
+        };
+        sight.rooms = rooms.min(leaves - 1);
+        if rooms < leaves && rooms.div_ceil(32) * 4 * rooms < 0x100000 {
+            sight.listen(rooms)
+        }
+        Some(sight)
     }
-    pub fn look(&mut self, eye: [f32; 3]) {
-        if self.nodes.is_empty() {
+    /// Heard from a leaf: all that is seen from what it sees.
+    fn listen(&mut self, rooms: usize) {
+        let width = rooms.div_ceil(64);
+        let mut seen = vec![0u64; rooms * width];
+        for (leaf, row) in seen.chunks_exact_mut(width.max(1)).enumerate() {
+            self.look_from(leaf + 1);
+            for to in 0..rooms {
+                if self.seen.get(to + 1).copied().unwrap_or(true) {
+                    row[to / 64] |= 1 << (to % 64)
+                }
+            }
+        }
+        let mut heard = seen.clone();
+        for (leaf, row) in heard.chunks_exact_mut(width.max(1)).enumerate() {
+            for to in 0..rooms {
+                if seen[leaf * width + to / 64] >> (to % 64) & 1 != 0 {
+                    for (a, b) in row.iter_mut().zip(&seen[to * width..]) {
+                        *a |= b
+                    }
+                }
+            }
+        }
+        self.heard = heard;
+        self.from = None
+    }
+    /// What may be heard from a point instead of seen, until the next `look`.
+    pub fn hear(&mut self, p: [f32; 3]) {
+        self.from = None;
+        self.seen.clear();
+        let Some(leaf) = self.leaf(p).filter(|&leaf| leaf != 0) else {
             return;
+        };
+        let (rooms, width) = (self.rooms, self.rooms.div_ceil(64));
+        if leaf <= rooms && !self.heard.is_empty() {
+            let row = &self.heard[(leaf - 1) * width..leaf * width];
+            self.seen = (0..self.lists.len())
+                .map(|to| to != 0 && to <= rooms && row[(to - 1) / 64] >> ((to - 1) % 64) & 1 != 0)
+                .collect()
+        }
+    }
+    /// As `look`, from everywhere within 8 units: what a player is told of.
+    pub fn look_around(&mut self, eye: [f32; 3]) {
+        let mut all = vec![false; self.lists.len()];
+        let mut open = vec![0i32];
+        let mut visited = vec![false; self.nodes.len()];
+        while let Some(n) = open.pop() {
+            if n < 0 {
+                let leaf = (-1 - n) as usize;
+                if leaf != 0 {
+                    self.look_from(leaf);
+                    if self.seen.is_empty() {
+                        self.from = None;
+                        return;
+                    }
+                    for (a, b) in all.iter_mut().zip(&self.seen) {
+                        *a |= b
+                    }
+                }
+                continue;
+            }
+            let n = n as usize;
+            if n >= visited.len() || std::mem::replace(&mut visited[n], true) {
+                continue;
+            }
+            let node = &self.nodes[n];
+            let [x, y, z] = node.normal;
+            let d = eye[0] * x + eye[1] * y + eye[2] * z - node.dist;
+            if d >= -8. {
+                open.push(node.kids[0])
+            }
+            if d <= 8. {
+                open.push(node.kids[1])
+            }
+        }
+        self.from = None;
+        self.seen = all
+    }
+    /// Whether the box reaches a leaf of the last look. One that is in more than 16 always does, as in MVDSV.
+    pub fn touches(&self, min: [f32; 3], max: [f32; 3]) -> bool {
+        if self.nodes.is_empty() {
+            return true;
+        }
+        let (mut count, mut seen) = (0, false);
+        let mut open = vec![0i32];
+        let mut visited = vec![false; self.nodes.len()];
+        while let Some(n) = open.pop() {
+            if n == -1 {
+                continue;
+            }
+            if n < 0 {
+                seen |= self.seen.get((-1 - n) as usize).copied().unwrap_or(true);
+                count += 1;
+                if count > 16 {
+                    return true;
+                }
+                continue;
+            }
+            let n = n as usize;
+            if std::mem::replace(&mut visited[n], true) {
+                continue;
+            }
+            let node = &self.nodes[n];
+            let far = |one: [f32; 3], two: [f32; 3]| -> f32 {
+                let of =
+                    |i: usize| node.normal[i] * if node.normal[i] < 0. { two[i] } else { one[i] };
+                of(0) + of(1) + of(2)
+            };
+            let axial = node.normal.contains(&1.);
+            let (most, least) = (far(max, min), far(min, max));
+            let back = if axial {
+                node.dist >= most && node.dist > least
+            } else {
+                most < node.dist
+            };
+            if least < node.dist {
+                open.push(node.kids[1])
+            }
+            if !back {
+                open.push(node.kids[0])
+            }
+        }
+        seen
+    }
+    /// The leaf a point is in; 0 is solid.
+    pub fn leaf(&self, p: [f32; 3]) -> Option<usize> {
+        if self.nodes.is_empty() {
+            return None;
         }
         let mut n = 0;
         while n >= 0 {
             let node = &self.nodes[n as usize];
             let [x, y, z] = node.normal;
-            n = node.kids[usize::from(eye[0] * x + eye[1] * y + eye[2] * z < node.dist)];
+            let d = p[0] * x + p[1] * y + p[2] * z;
+            n = node.kids[usize::from(d < node.dist || (self.behind && d == node.dist))];
         }
-        let leaf = (-1 - n) as usize;
+        Some((-1 - n) as usize)
+    }
+    /// Whether the point is in a leaf of the last look; `inside` for one in the walls.
+    pub fn sees_point(&self, p: [f32; 3], inside: bool) -> bool {
+        self.leaf(p).is_none_or(|l| {
+            if l == 0 {
+                inside
+            } else {
+                self.seen.get(l).copied().unwrap_or(true)
+            }
+        })
+    }
+    pub fn look(&mut self, eye: [f32; 3]) {
+        if let Some(leaf) = self.leaf(eye) {
+            self.look_from(leaf)
+        }
+    }
+    fn look_from(&mut self, leaf: usize) {
         if self.from == Some(leaf) {
             return;
         }
@@ -261,7 +425,13 @@ impl Sight {
         let mut bytes = self.vis[offset as usize..].iter();
         let mut seen = vec![false; self.lists.len()];
         let mut at = 1;
-        while at < seen.len() {
+        // The rows of MVDSV end with the last leaf that counts.
+        let end = if self.behind {
+            self.rooms + 1
+        } else {
+            seen.len()
+        };
+        while at < end {
             match bytes.next() {
                 None => return,
                 Some(0) => match bytes.next() {

@@ -335,6 +335,7 @@ fn our_own_eye_moves_smoothly() {
                 let door = Physent {
                     model: if on_lift { 1 } else { -1 },
                     origin: [0.0, 0.0, lift],
+                    ..Physent::default()
                 };
                 let ents = [Physent::default(), door];
                 player_move(&world, &ents, &mv, &pmove_cmd(&held, 13.0), &mut sv);

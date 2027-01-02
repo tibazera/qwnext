@@ -10,7 +10,7 @@ impl Random {
     pub fn new() -> Self {
         Self(1)
     }
-    fn next(&mut self) -> u32 {
+    pub fn next(&mut self) -> u32 {
         self.0 = self.0.wrapping_mul(214013).wrapping_add(2531011);
         self.0 >> 16
     }
@@ -30,7 +30,7 @@ impl Random {
         }
         state
     }
-    fn next(&mut self) -> u32 {
+    pub fn next(&mut self) -> u32 {
         let k = (self.1 + 3) % 31;
         self.0[k] = self.0[k].wrapping_add(self.0[self.1]);
         self.1 = (self.1 + 1) % 31;

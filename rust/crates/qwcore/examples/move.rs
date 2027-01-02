@@ -62,6 +62,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ents.push(Physent {
                     model: m as i32,
                     origin: [0.0, 0.0, up],
+                    ..Physent::default()
                 });
             }
             let f = rng.next();
@@ -101,6 +102,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ents.push(Physent {
                 model: PLAYER_BOX,
                 origin: [s.origin[0] + 50.0, s.origin[1], s.origin[2]],
+                ..Physent::default()
             });
             let mut cmd = PmoveCmd::default();
             let (mut fly, mut speed) = (s.origin, [0.0; 3]);

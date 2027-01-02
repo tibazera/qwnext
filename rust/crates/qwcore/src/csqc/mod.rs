@@ -454,6 +454,31 @@ impl<H> Vm<H> {
         self.live.push(true);
         Ok(self.edict_count() - 1)
     }
+    /// A new entity at the end: a server keeps the slots of its dead ones for a while, and brings them back with
+    /// [`Vm::revive`].
+    pub fn append(&mut self) -> Result<i32> {
+        let free = std::mem::take(&mut self.free);
+        let e = self.spawn();
+        self.free = free;
+        e
+    }
+    /// An entity is as new again, dead or alive.
+    pub fn revive(&mut self, e: i32) -> Result<()> {
+        self.at(e, 0)?;
+        self.live[e as usize] = true;
+        self.clear(e);
+        Ok(())
+    }
+    /// An entity dies but keeps its fields, and only [`Vm::revive`] uses its slot again.
+    pub fn bury(&mut self, e: i32) -> Result<()> {
+        self.at(e, 0)?;
+        self.live[e as usize] = false;
+        Ok(())
+    }
+    /// `rand()` of the C library, shared with the program's `random`.
+    pub fn rand(&mut self) -> u32 {
+        self.random.next()
+    }
     fn clear(&mut self, e: i32) {
         self.data[(e * self.width) as usize..][..self.width as usize].fill(0)
     }

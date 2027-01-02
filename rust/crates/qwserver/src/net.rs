@@ -234,7 +234,7 @@ impl Host {
             .collect();
         let mut overflow = Vec::new();
         for (i, p) in self.peers.iter_mut().enumerate() {
-            let direct = std::mem::take(&mut w.direct[i]);
+            let direct = self.server.take_reliable(i as i32 + 1);
             let Some(p) = p else { continue };
             if p.stage != Stage::Active {
                 continue;
@@ -257,7 +257,7 @@ impl Host {
         let Server { vm: v, world: w } = &mut self.server;
         let e = i as i32 + 1;
         let result = if w.active[i] {
-            physics::call(v, w, e, 0, v.function(b"ClientDisconnect"))
+            physics::about(v, w, e, w.n.disconnect)
         } else {
             Ok(())
         };
@@ -357,13 +357,20 @@ impl Host {
                         return Err(error("bad move checksum"));
                     }
                     if p.stage == Stage::Active {
-                        let lost = p.chan.dropped().clamp(0, 2) as usize;
-                        for &cmd in &cmds[2 - lost..] {
-                            if cmd.msec > 0 && p.credit >= f64::from(cmd.msec) {
-                                p.credit -= f64::from(cmd.msec);
-                                self.server.usercmd(i as i32 + 1, cmd)?
+                        // What was lost comes again in this packet; beyond that, more of the last known.
+                        let dropped = p.chan.dropped().max(0) as usize;
+                        let lost = dropped.min(2);
+                        let again = if dropped < 20 { dropped - lost } else { 0 };
+                        let mut run = vec![self.server.last_cmd(i); again];
+                        run.extend(&cmds[2 - lost..]);
+                        run.retain(|cmd| {
+                            let paid = p.credit >= f64::from(cmd.msec);
+                            if paid {
+                                p.credit -= f64::from(cmd.msec)
                             }
-                        }
+                            paid
+                        });
+                        self.server.packet(i as i32 + 1, &run)?;
                     }
                 }
                 _ => return Err(error("bad client opcode")),
@@ -378,13 +385,9 @@ impl Host {
                     .as_ref()
                     .filter(|f| f.sequence as u8 == d && seq.wrapping_sub(f.sequence) < 64)
             });
-            let (bytes, f) = snapshot::snapshot(&mut self.server, i as i32 + 1, seq, old)?;
+            let (bytes, f) = self.server.view(i as i32 + 1, seq, old)?;
             payload = bytes;
             frame = Some(f);
-            let events = std::mem::take(&mut self.server.world.unreliable[i]);
-            if payload.len() + events.len() <= 1450 {
-                payload.extend(events)
-            }
         }
         let pkt = p.chan.reply(&payload);
         p.frames[seq as usize % 64] = frame.filter(|_| pkt.ends_with(&payload));
@@ -542,29 +545,12 @@ impl Host {
                 p.stage = Stage::Begin;
             }
             (Stage::Begin, "begin") => {
-                w.active[i] = true;
                 self.changed[i] = true;
                 p.stage = Stage::Active;
                 let name = info::pairs(&w.userinfo[i])
                     .remove(b"name".as_slice())
                     .unwrap_or_default();
-                let h = v.new_string(name)?;
-                v.set_ei(e, v.field(b"netname"), h)?;
-                v.set_ef(e, v.field(b"colormap"), e as f32)?;
-                physics::call(v, w, e, 0, v.function(b"SetNewParms"))?;
-                for (j, parm) in w.parms[i].iter_mut().enumerate() {
-                    let g = v.global(format!("parm{}", j + 1).as_bytes());
-                    if g >= 0 {
-                        *parm = v.f(g)?
-                    }
-                }
-                physics::call(v, w, e, 0, v.function(b"ClientConnect"))?;
-                let put = v.function(b"PutClientInServer");
-                if put == 0 {
-                    return Err(error("missing PutClientInServer"));
-                }
-                physics::call(v, w, e, 0, put)?;
-                area::link(v, w, e)?
+                self.server.enter(e, &name)?
             }
             (_, "download" | "nextdl") => {
                 if cmd == "download" {
@@ -603,7 +589,7 @@ impl Host {
                     }
                 }
             }
-            (Stage::Active, "kill") => physics::call(v, w, e, 0, v.function(b"ClientKill"))?,
+            (Stage::Active, "kill") => physics::about(v, w, e, w.n.kill)?,
             (_, "new" | "soundlist" | "modellist" | "prespawn" | "spawn" | "begin") => {
                 return Err(error("invalid signon order"));
             }

@@ -37,12 +37,12 @@ Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloquea
 | 11 | Backend Vulkan e recursos GPU | 01, 02 | Concluída | @tibazera | Integrada em `rust` (`ae1b421`); [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53260011605) |
 | 12 | Janela, input, áudio e frame pacing | 01, 02 | Concluída | @tibazera | Integrada em `rust`; [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53261519142) |
 | 13 | Cena, mundo, modelos e materiais | 04, 11 | Concluída | @tibazera (com Codex) | Integrada em `rust`; 20 vistas comparadas com o C++ por `check_view.py`; CI do desenho: [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53263513385) |
-| 14 | Backend de interface e fontes | 05, 11, 12 | Em andamento | @tibazera | Direto em `rust` |
+| 14 | Backend de interface e fontes | 05, 11, 12 | Concluída | @tibazera | Direto em `rust`; 24 páginas iguais às do C++ em 1920x1080 por `check_ui.py`; [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53265204615) |
 | 15 | CSQC: builtins e integração do cliente | 09, 13 | Livre | — | — |
 | 16 | Iluminação, efeitos e pós-processamento | 13 | Livre | — | — |
 | 17 | Telas, HUDs, temas e minimapa | 07, 14 | Livre | — | — |
 | 18 | Recursos de jogo, transmissão e Speed Jump | 07, 10, 17 | Livre | — | — |
-| 19 | Servidor: host, rede, snapshots e VM | 06, 08, 09 | Em andamento | @tibazera (com Codex) | Primeira parte em `rust`: sessão, colisão com os três corpos e áreas; faltam a paridade com o MVDSV e a comparação |
+| 19 | Servidor: host, rede, snapshots e VM | 06, 08, 09 | Em andamento | @tibazera (com Codex) | Física, monstros, visão, sons e pacotes iguais aos do MVDSV, conferidos passo a passo contra ele (`check_server.py`); falta o CI desta entrega |
 | 20 | Jogo local, regras KTX e bots | 19 | Livre | — | — |
 | 21 | Downloads, arte e atualização | 04, 06 | Concluída | @tibazera (com Codex) | Integrada em `rust`; pacote publicado 0.1.11 instalado pelo teste; a tela do menu fica para a 17 |
 | 22 | Pacotes e instaladores Windows/Linux | 12, 21 | Livre | — | — |

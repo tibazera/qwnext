@@ -1,16 +1,19 @@
 use super::*;
 use area::*;
+use std::f64::consts::PI;
 
 pub(super) fn install(v: &mut Game) -> Result<()> {
     for n in [
-        2, 3, 4, 8, 11, 15, 16, 17, 18, 21, 22, 23, 24, 25, 32, 34, 35, 40, 41, 44, 45, 46, 47, 48,
-        49, 52, 53, 54, 55, 56, 57, 58, 59, 67, 68, 69, 70, 72, 73, 74, 77, 78, 79, 80, 82,
+        1, 2, 3, 4, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 32, 34, 35, 40, 41,
+        44, 45, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56, 57, 58, 59, 67, 68, 69, 70, 72, 73, 74, 77,
+        78, 79, 80, 82, 91,
     ] {
         v.builtin(n, dispatch)?
     }
     v.on_state = Some(|v, _, frame, think| {
         let e = v.i(v.global(b"self"))?;
-        v.set_ef(e, v.field(b"nextthink"), v.f(v.global(b"time"))? + 0.1)?;
+        let next = f64::from(v.f(v.global(b"time"))?) + 0.1;
+        v.set_ef(e, v.field(b"nextthink"), next as f32)?;
         v.set_ef(e, v.field(b"frame"), frame)?;
         v.set_ei(e, v.field(b"think"), think)
     });
@@ -86,56 +89,82 @@ fn dispatch(v: &mut Game, ctx: &mut Context<World>, n: i32) -> Result<()> {
             Ok(())
         }
         4 => size(v, w, e, v.v(b)?, v.v(c)?),
-        8 | 74 => {
-            let sample = v.s(if n == 8 { c } else { b })?;
-            let Some(i) = w.sounds.iter().position(|s| s == sample) else {
+        8 => {
+            let (ch, volume, far) = (v.f(b)? as i32, v.f(arg(3))? * 255., v.f(arg(4))?);
+            let sample = v.s(c)?.to_vec();
+            start_sound(v, w, e, ch, &sample, volume as i32, far)
+        }
+        74 => {
+            let Some(i) = w.sounds.iter().position(|s| v.s(b).is_ok_and(|x| x == s)) else {
                 return Ok(());
             };
-            let p = if n == 8 {
-                let ch = v.f(b)? as i32;
-                if !(0..8).contains(&ch) || !v.alive(e) {
-                    return Err(error("invalid sound"));
-                }
-                let vol = (v.f(arg(3))? * 255.) as u8;
-                let att = v.f(arg(4))?;
-                msg.u8(6);
-                msg.s16(
-                    ((e << 3)
-                        | ch
-                        | if vol != 255 { 32768 } else { 0 }
-                        | if att != 1. { 16384 } else { 0 }) as i16,
-                );
-                if vol != 255 {
-                    msg.u8(vol)
-                }
-                if att != 1. {
-                    msg.u8((att * 64.) as u8)
-                }
-                msg.u8(i as u8);
-                let (lo, hi) = bounds(v, e)?;
-                add(v.ev(e, v.field(b"origin"))?, add(lo, hi).map(|x| x * 0.5))
-            } else {
-                msg.u8(29);
-                v.v(a)?
-            };
-            for x in p {
+            msg.u8(29);
+            for x in v.v(a)? {
                 msg.s16(coord(x))
             }
-            if n == 74 {
-                msg.bytes
-                    .extend([i as u8, (v.f(c)? * 255.) as u8, (v.f(arg(3))? * 64.) as u8]);
-                w.signon_write(&msg.bytes)
-            } else {
-                multicast(v, w, p, 1, &msg.bytes)
+            msg.bytes
+                .extend([i as u8, (v.f(c)? * 255.) as u8, (v.f(arg(3))? * 64.) as u8]);
+            w.signon_write(&msg.bytes)
+        }
+        1 => {
+            // As AngleVectors: the angles and their sines cut to single numbers, one by one.
+            let [(sp, cp), (sy, cy), (sr, cr)] = v.v(a)?.map(|x| {
+                let x = f64::from((f64::from(x) * (PI * 2. / 360.)) as f32);
+                (x.sin() as f32, x.cos() as f32)
+            });
+            v.set_v(w.g.v_forward, [cp * cy, cp * sy, -sp])?;
+            let right = [-sr * sp * cy + cr * sy, -sr * sp * sy - cr * cy, -sr * cp];
+            v.set_v(w.g.v_right, right)?;
+            let up = [cr * sp * cy + sr * sy, cr * sp * sy - sr * cy, cr * cp];
+            v.set_v(w.g.v_up, up)
+        }
+        7 => {
+            let x = (v.rand() & 0x7fff) as f32 / 32767.;
+            v.set_f(RETURN, x)
+        }
+        91 => loop {
+            let p: Vec3 =
+                std::array::from_fn(|_| (f64::from(v.rand() & 0x7fff) * (2. / 32767.) - 1.) as f32);
+            if dot(p, p) < 1. {
+                return v.set_v(RETURN, p);
             }
+        },
+        9 => {
+            let p = v.v(a)?;
+            let length = dot(p, p).sqrt();
+            let by = if length == 0. { 0. } else { 1. / length };
+            v.set_v(RETURN, p.map(|x| x * by))
+        }
+        13 | 51 => {
+            let p = v.v(a)?;
+            let degrees = |y: f32, x: f32| {
+                let d = (f64::from(y).atan2(f64::from(x)) * 180. / PI) as f32;
+                if d < 0. { d + 360. } else { d }
+            };
+            let level = p[0] == 0. && p[1] == 0.;
+            let yaw = if level { 0. } else { degrees(p[1], p[0]) };
+            if n == 13 {
+                return v.set_f(RETURN, yaw);
+            }
+            let pitch = if !level {
+                degrees(p[2], (p[0] * p[0] + p[1] * p[1]).sqrt())
+            } else if p[2] > 0. {
+                90.
+            } else {
+                270.
+            };
+            v.set_v(RETURN, [pitch, yaw, 0.])
+        }
+        14 => {
+            let e = spawn(v, w)?;
+            v.set_i(RETURN, e)
         }
         11 | 15 => {
             let id = if n == 11 { me } else { e };
             if id <= CLIENTS {
                 return Err(error("reserved edict"));
             }
-            v.remove(id)?;
-            link(v, w, id)
+            free(v, w, id)
         }
         16 => {
             let t = trace(
@@ -161,18 +190,13 @@ fn dispatch(v: &mut Game, ctx: &mut Context<World>, n: i32) -> Result<()> {
             v.set_v(v.global(b"trace_plane_normal"), t.normal)?;
             v.set_i(v.global(b"trace_ent"), t.ent.unwrap_or_default() as i32)
         }
-        17 => v.set_i(
-            RETURN,
-            (1..=CLIENTS)
-                .find(|&i| v.ef(i, v.field(b"health")).is_ok_and(|h| h > 0.))
-                .unwrap_or_default(),
-        ),
+        17 => {
+            let seen = monsters::check_client(v, w, me)?;
+            v.set_i(RETURN, seen)
+        }
         18 | 47 => {
             for i in e.max(0).saturating_add(1)..v.edict_count() {
-                if v.alive(i)
-                    && (i > CLIENTS || !w.userinfo[slot(i)?].is_empty())
-                    && (n == 47 || v.string(v.ei(i, v.i(b)?)?)? == v.s(c)?)
-                {
+                if v.alive(i) && (n == 47 || v.string(v.ei(i, v.i(b)?)?)? == v.s(c)?) {
                     return v.set_i(RETURN, i);
                 }
             }
@@ -198,18 +222,21 @@ fn dispatch(v: &mut Game, ctx: &mut Context<World>, n: i32) -> Result<()> {
             send(w, if n == 23 { 2 } else { 1 }, e, &msg.bytes)
         }
         22 => {
+            let (p, far) = (v.v(a)?, v.f(b)?);
+            let lo = p.map(|x| x - far - 1.);
+            let hi = p.map(|x| x + far + 1.);
+            let mut near = query(v, w, lo, hi, Query::Solids)?;
+            near.extend(query(v, w, lo, hi, Query::Triggers)?);
             let mut chain = 0;
-            for i in 1..v.edict_count() {
-                if !v.alive(i) || v.ef(i, v.field(b"solid"))? == 0. {
-                    continue;
-                }
-                let (lo, hi) = bounds(v, i)?;
-                let d = sub(
-                    v.v(a)?,
-                    add(v.ev(i, v.field(b"origin"))?, add(lo, hi).map(|f| f * 0.5)),
-                );
-                if dot(d, d).sqrt() <= v.f(b)? {
-                    v.set_ei(i, v.field(b"chain"), chain)?;
+            for i in near {
+                let (min, max) = bounds(v, w, i)?;
+                let (at, size) = (v.ev(i, w.f.origin)?, add(min, max));
+                let d: Vec3 = std::array::from_fn(|k| {
+                    let middle = f64::from(at[k]) + f64::from(size[k]) * 0.5;
+                    (f64::from(p[k]) - middle) as f32
+                });
+                if dot(d, d) <= far * far {
+                    v.set_ei(i, w.f.chain, chain)?;
                     chain = i
                 }
             }
@@ -226,22 +253,18 @@ fn dispatch(v: &mut Game, ctx: &mut Context<World>, n: i32) -> Result<()> {
             });
             Ok(())
         }
-        32 | 34 | 67 => {
-            let yaw = if n == 67 {
-                v.ef(me, v.field(b"ideal_yaw"))?
-            } else {
-                x
-            };
-            let yaw = (f64::from(yaw) * std::f64::consts::PI * 2. / 360.) as f32;
-            let d = if n == 67 { x } else { v.f(b)? };
-            let delta = if n == 34 {
-                [0.; 3]
-            } else {
-                [yaw.cos() * d, yaw.sin() * d, 0.]
-            };
-            let ok = walk(v, w, me, delta, n == 34)?;
+        32 => {
+            let walks =
+                physics::flags(v, w, me)? & (physics::ONGROUND | physics::FLY | physics::SWIM);
+            let ok = walks != 0 && monsters::walk(v, w, me, monsters::ahead(x, v.f(b)?), true)?;
+            v.set_i(w.g.this, me)?;
             v.set_f(RETURN, u8::from(ok) as f32)
         }
+        34 => {
+            let ok = monsters::drop(v, w, me)?;
+            v.set_f(RETURN, u8::from(ok) as f32)
+        }
+        67 => monsters::to_goal(v, w, x),
         35 => {
             let style = w
                 .styles
@@ -288,14 +311,7 @@ fn dispatch(v: &mut Game, ctx: &mut Context<World>, n: i32) -> Result<()> {
             }
             multicast(v, w, v.v(a)?, 2, &msg.bytes)
         }
-        49 => {
-            let mut angles = v.ev(me, v.field(b"angles"))?;
-            let speed = v.ef(me, v.field(b"yaw_speed"))?.abs();
-            let diff =
-                (v.ef(me, v.field(b"ideal_yaw"))? - angles[1] + 180.).rem_euclid(360.) - 180.;
-            angles[1] = (angles[1] + diff.max(-speed).min(speed)).rem_euclid(360.);
-            v.set_ev(me, v.field(b"angles"), angles)
-        }
+        49 => monsters::change_yaw(v, w, me),
         52..=59 => {
             match n {
                 52 | 53 => msg.u8(v.f(b)? as i32 as u8),
@@ -316,8 +332,7 @@ fn dispatch(v: &mut Game, ctx: &mut Context<World>, n: i32) -> Result<()> {
             msg.u8(20);
             msg.bytes.extend(&baseline(&entity(v, e)?)[3..]);
             w.signon_write(&msg.bytes)?;
-            v.remove(e)?;
-            link(v, w, e)
+            free(v, w, e)
         }
         70 => {
             if w.next_map.is_none() {
@@ -358,6 +373,50 @@ fn dispatch(v: &mut Game, ctx: &mut Context<World>, n: i32) -> Result<()> {
         _ => Err(error("unknown server builtin")),
     }
 }
+/// Everybody near hears it: from the middle of a door or an unseen trigger, else from the entity's origin.
+pub(super) fn start_sound(
+    v: &Game,
+    w: &mut World,
+    e: i32,
+    channel: i32,
+    sample: &[u8],
+    volume: i32,
+    attenuation: f32,
+) -> Result<()> {
+    if !(0..=255).contains(&volume)
+        || !(0. ..=4.).contains(&attenuation)
+        || !(0..16).contains(&channel)
+    {
+        return Err(error("invalid sound"));
+    }
+    let Some(sound) = w.sounds.iter().skip(1).position(|s| s == sample) else {
+        return Ok(());
+    };
+    let mut p = v.ev(e, w.f.origin)?;
+    let solid = v.ef(e, w.f.solid)?;
+    if solid == 4. || (solid == 1. && v.ef(e, w.f.modelindex)? == 0.) {
+        let (lo, hi) = bounds(v, w, e)?;
+        let size = add(lo, hi);
+        p = std::array::from_fn(|i| (f64::from(p[i]) + 0.5 * f64::from(size[i])) as f32)
+    }
+    let mut msg = Writer::default();
+    msg.u8(6);
+    let (quiet, near) = (volume != 255, attenuation != 1.);
+    let word = e << 3 | channel & 7 | i32::from(quiet) << 15 | i32::from(near) << 14;
+    msg.s16(word as i16);
+    if quiet {
+        msg.u8(volume as u8)
+    }
+    if near {
+        msg.u8((attenuation * 64.) as u8)
+    }
+    msg.u8(sound as u8 + 1);
+    for x in p {
+        msg.s16(coord(x))
+    }
+    // Channels above 7 are the ones nobody may miss.
+    multicast(v, w, p, if channel & 8 != 0 { 3 } else { 1 }, &msg.bytes)
+}
 fn multicast(v: &Game, w: &mut World, source: Vec3, mode: i32, bytes: &[u8]) -> Result<()> {
     if !(0..=5).contains(&mode) {
         return Err(error("bad multicast destination"));
@@ -367,7 +426,11 @@ fn multicast(v: &Game, w: &mut World, source: Vec3, mode: i32, bytes: &[u8]) -> 
     }
 
     if let Some(sight) = &mut w.sight {
-        sight.look(source)
+        if mode % 3 == 1 {
+            sight.hear(source)
+        } else {
+            sight.look(source)
+        }
     }
     for (i, &active) in w.active.iter().enumerate() {
         if !active {
@@ -379,9 +442,8 @@ fn multicast(v: &Game, w: &mut World, source: Vec3, mode: i32, bytes: &[u8]) -> 
             v.ev(id, v.field(b"view_ofs"))?,
         );
         let delta = sub(source, eye);
-        // shortcut: use distance and PVS for sound until the BSP loader exposes PHS.
-        let near = mode % 3 == 1 && dot(delta, delta) <= 1024. * 1024.;
-        if near || w.sight.as_ref().is_none_or(|s| s.sees(eye, [0.; 3])) {
+        let near = mode % 3 == 1 && dot(delta, delta).sqrt() <= 1024.;
+        if near || w.sight.as_ref().is_none_or(|s| s.sees_point(eye, true)) {
             if mode >= 3 {
                 append(&mut w.direct[i], bytes)?
             } else if w.unreliable[i].len() + bytes.len() <= 1450 {

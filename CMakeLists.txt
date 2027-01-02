@@ -236,6 +236,10 @@ target_link_libraries(qwnext-art-reference PRIVATE qwcore)
 
 add_executable(qwnext-web-reference EXCLUDE_FROM_ALL tools/compat/web.cpp)
 target_link_libraries(qwnext-web-reference PRIVATE qwcore)
+add_executable(qwnext-server-reference EXCLUDE_FROM_ALL tools/compat/server.c)
+target_include_directories(qwnext-server-reference PRIVATE $<TARGET_PROPERTY:qwserver,INCLUDE_DIRECTORIES>)
+target_compile_definitions(qwnext-server-reference PRIVATE $<TARGET_PROPERTY:qwserver,COMPILE_DEFINITIONS>)
+target_link_libraries(qwnext-server-reference PRIVATE qwserver)
 if(NOT WIN32)  # the unit tests cover the POSIX download code
   add_executable(qwnext-tests tests/test_main.cpp)
   target_link_libraries(qwnext-tests PRIVATE qwcore)

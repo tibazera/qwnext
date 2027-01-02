@@ -131,6 +131,26 @@ fn normalize(v: &mut Vec3) -> f32 {
     l
 }
 
+/// `VectorNormalize` of the server multiplies where the client divides: the last bit differs.
+fn normalize_as(server: bool, v: &mut Vec3) -> f32 {
+    if !server {
+        return normalize(v);
+    }
+    let l = dot(v, v).sqrt();
+    if l > 0.0 {
+        let by = 1.0 / l;
+        for x in v {
+            *x *= by;
+        }
+    }
+    l
+}
+
+/// A number of the sums the server does in double.
+fn narrow(x: f64) -> f32 {
+    x as f32
+}
+
 fn is_floor(normal: &Vec3) -> bool {
     f64::from(normal[2]) >= MIN_STEP_NORMAL
 }
@@ -157,6 +177,8 @@ struct Pm<'a> {
     forward: Vec3,
     right: Vec3,
     floor: Vec3, // groundnormal: the plane stood on
+    /// What was run into, for a server: the order of the contacts, each once.
+    touched: Option<&'a mut Vec<usize>>,
 }
 
 impl Pm<'_> {
@@ -165,10 +187,19 @@ impl Pm<'_> {
     }
 
     fn test_position(&self, p: &Vec3) -> bool {
-        !self.ents.iter().any(|ent| {
-            let local = std::array::from_fn(|i| p[i] - ent.origin[i]);
-            self.world.hull1_solid(ent.model, &local)
-        })
+        !self.ents.iter().any(|ent| self.world.inside(ent, p))
+    }
+
+    fn server(&self) -> bool {
+        self.touched.is_some()
+    }
+
+    fn touch(&mut self, ent: Option<usize>) {
+        if let (Some(list), Some(ent)) = (&mut self.touched, ent)
+            && !list.contains(&ent)
+        {
+            list.push(ent);
+        }
     }
 
     /// Slides along up to 5 planes; returns what it ran into.
@@ -191,6 +222,7 @@ impl Pm<'_> {
             if t.fraction == 1.0 {
                 break;
             }
+            self.touch(t.ent);
             blocked |= if is_floor(&t.normal) {
                 BLOCKED_FLOOR
             } else if t.normal[2] == 0.0 {
@@ -292,7 +324,12 @@ impl Pm<'_> {
         self.s.velocity[2] = down_vel[2]; // copy z value from slide move
         if !self.s.onground && self.s.waterlevel < 2 && blocked & BLOCKED_STEP != 0 {
             // pm_airstep: 16 units up cost 16% of the speed
-            let scale = 1.0 - 0.01 * (self.s.origin[2] - original[2]);
+            let up = self.s.origin[2] - original[2];
+            let scale = if self.server() {
+                narrow(1.0 - 0.01 * f64::from(up))
+            } else {
+                1.0 - 0.01 * up
+            };
             self.s.velocity[0] *= scale;
             self.s.velocity[1] *= scale;
         }
@@ -381,30 +418,36 @@ impl Pm<'_> {
         } else {
             dir[2] += c.up;
         }
-        let speed = normalize(&mut dir).min(self.mv.maxspeed);
+        let speed = normalize_as(self.server(), &mut dir).min(self.mv.maxspeed);
         (dir, speed)
     }
 
-    fn water_move(&mut self) {
+    fn water_move(&mut self) -> u8 {
         let (dir, speed) = self.wish();
-        self.accelerate(&dir, speed * 0.7, self.mv.wateraccelerate);
-        self.step_slide_move(false);
+        let speed = if self.server() {
+            narrow(f64::from(speed) * 0.7)
+        } else {
+            speed * 0.7
+        };
+        self.accelerate(&dir, speed, self.mv.wateraccelerate);
+        self.step_slide_move(false)
     }
 
-    fn fly_move(&mut self) {
+    fn fly_move(&mut self) -> u8 {
         let (dir, speed) = self.wish();
         self.accelerate(&dir, speed, self.mv.accelerate);
-        self.step_slide_move(false);
+        self.step_slide_move(false)
     }
 
-    fn air_move(&mut self) {
+    fn air_move(&mut self) -> u8 {
         self.forward[2] = 0.0;
         self.right[2] = 0.0;
-        normalize(&mut self.forward);
-        normalize(&mut self.right);
+        let server = self.server();
+        normalize_as(server, &mut self.forward);
+        normalize_as(server, &mut self.right);
         let along = |i: usize| self.forward[i] * self.cmd.forward + self.right[i] * self.cmd.side;
         let mut dir = [along(0), along(1), 0.0];
-        let speed = normalize(&mut dir).min(self.mv.maxspeed);
+        let speed = normalize_as(server, &mut dir).min(self.mv.maxspeed);
         let fall = self.mv.entgravity * self.mv.gravity * self.frametime;
         if self.s.onground {
             self.s.velocity[2] = if self.mv.slidefix {
@@ -418,10 +461,9 @@ impl Pm<'_> {
             }
             if self.s.velocity[0] == 0.0 && self.s.velocity[1] == 0.0 {
                 self.s.velocity[2] = 0.0;
-            } else {
-                self.step_slide_move(false);
+                return 0;
             }
-            return;
+            return self.step_slide_move(false);
         }
         self.air_accelerate(&dir, speed, self.mv.accelerate); // not on ground, so little effect on velocity
         self.s.velocity[2] -= fall;
@@ -433,6 +475,7 @@ impl Pm<'_> {
         if self.mv.pground && blocked & BLOCKED_FLOOR != 0 {
             self.s.onground = true;
         }
+        blocked
     }
 
     // ponytail: pm_rampjump's own floor normals (a file beside the map) are not read, as in the reference; the plain plane is used
@@ -448,6 +491,7 @@ impl Pm<'_> {
                 self.floor = t.normal;
                 self.s.waterjumptime = 0.0;
             }
+            self.touch(t.ent.filter(|&ent| ent > 0)); // stood on, or too steep to
         }
         self.s.ground = if self.s.onground { t.ent } else { None };
         self.s.waterlevel = 0;
@@ -525,7 +569,7 @@ impl Pm<'_> {
             return; // don't hop out if we just jumped in
         }
         let mut flat = [self.forward[0], self.forward[1], 0.0];
-        normalize(&mut flat);
+        normalize_as(self.server(), &mut flat);
         let at = self.s.origin;
         let mut spot = [at[0] + 24.0 * flat[0], at[1] + 24.0 * flat[1], at[2] + 8.0];
         if self.world.point_contents_of(self.ents, &spot) != CONTENTS_SOLID {
@@ -563,14 +607,21 @@ impl Pm<'_> {
         self.s.origin = base;
     }
 
-    fn run(&mut self) {
+    fn run(&mut self) -> u8 {
         if self.s.kind == PmType::None {
             self.categorize_position();
-            return;
+            return 0;
         }
         let d = std::f32::consts::PI / 180.0;
-        let [(sp, cp), (sy, cy), (sr, cr)] =
-            self.cmd.angles.map(|a| ((a * d).sin(), (a * d).cos()));
+        let server = self.server();
+        let [(sp, cp), (sy, cy), (sr, cr)] = self.cmd.angles.map(|a| {
+            if server {
+                let a = narrow(f64::from(a) * (std::f64::consts::PI * 2.0 / 360.0));
+                (narrow(f64::from(a).sin()), narrow(f64::from(a).cos()))
+            } else {
+                ((a * d).sin(), (a * d).cos())
+            }
+        });
         self.forward = [cp * cy, cp * sy, -sp];
         self.right = [-sr * sp * cy + cr * sy, -sr * sp * sy - cr * cy, -sr * cp];
         self.nudge_position();
@@ -584,13 +635,13 @@ impl Pm<'_> {
         self.s.waterjumptime = (self.s.waterjumptime - self.frametime).max(0.0);
         self.check_jump();
         self.friction();
-        if self.s.waterlevel >= 2 {
-            self.water_move();
+        let blocked = if self.s.waterlevel >= 2 {
+            self.water_move()
         } else if self.s.kind == PmType::Fly {
-            self.fly_move();
+            self.fly_move()
         } else {
-            self.air_move();
-        }
+            self.air_move()
+        };
         self.categorize_position(); // for the final spot
         if !self.mv.pground
             && self.s.onground
@@ -599,6 +650,7 @@ impl Pm<'_> {
         {
             self.s.velocity = clip_velocity(&self.s.velocity, &self.floor); // a hard landing counts once
         }
+        blocked
     }
 }
 
@@ -633,8 +685,35 @@ pub fn player_move(
         forward: [0.0; 3],
         right: [0.0; 3],
         floor: [0.0, 0.0, 1.0],
+        touched: None,
     }
     .run();
+}
+
+/// `PM_PlayerMove` as MVDSV does it, to the last bit: `touched` gets the physents run into, in order, and the answer
+/// is not 0 when something was in the way. A command above 50 ms is the caller's to split.
+pub fn server_move(
+    world: &Collision,
+    ents: &[Physent],
+    mv: &Movevars,
+    cmd: &PmoveCmd,
+    s: &mut PmoveState,
+    touched: &mut Vec<usize>,
+) -> u8 {
+    touched.clear();
+    Pm {
+        world,
+        ents,
+        mv,
+        cmd: *cmd,
+        s,
+        frametime: narrow(f64::from(cmd.msec) * 0.001),
+        forward: [0.0; 3],
+        right: [0.0; 3],
+        floor: [0.0, 0.0, 1.0],
+        touched: Some(touched),
+    }
+    .run()
 }
 
 /// `PM_SpectatorMove`: a spectator flies through everything.

@@ -1,334 +1,611 @@
+//! What moves without a player's command, and what a command moves: `sv_phys.c` and `SV_RunCmd` of MVDSV, step by step.
 use super::*;
 use area::*;
 use qwcore::{
     client::prediction::pmove_cmd,
     proto::protocol::Usercmd,
     world::{
-        collision::PLAYER_MINS,
+        collision::{PLAYER_MINS, Trace},
         pmove::{self, PmType, PmoveState},
     },
 };
 
+pub(super) const FLY: i32 = 1;
+pub(super) const SWIM: i32 = 2;
+pub(super) const MONSTER: i32 = 32;
+pub(super) const NOTARGET: i32 = 128;
+pub(super) const ITEM: i32 = 256;
+pub(super) const ONGROUND: i32 = 512;
+pub(super) const PARTIALGROUND: i32 = 1024;
+/// `movetype`.
+const NONE: i32 = 0;
+const WALK: i32 = 3;
+const STEP: i32 = 4;
+const PLAYER_FLY: i32 = 5;
+const TOSS: i32 = 6;
+const PUSH: i32 = 7;
+const NOCLIP: i32 = 8;
+const FLYMISSILE: i32 = 9;
+const BOUNCE: i32 = 10;
+const LOCK: i32 = 15;
+
+/// Calls the game with these two as `self` and `other`. They stay so, as in the reference.
 // The native game module in stage 20 can dispatch the same game callbacks here.
 pub(super) fn call(v: &mut Game, w: &mut World, e: i32, other: i32, f: i32) -> Result<()> {
+    v.set_i(w.g.this, e)?;
+    v.set_i(w.g.other, other)?;
+    run_function(v, w, f)
+}
+fn run_function(v: &mut Game, w: &mut World, f: i32) -> Result<()> {
     if f == 0 {
         return Ok(());
     }
-    let a = v.global(b"self");
-    let b = v.global(b"other");
-    let saved = (v.i(a)?, v.i(b)?);
-    v.set_i(a, e)?;
-    v.set_i(b, other)?;
-    let result = v.call(&mut Context::new(w), f, 0);
-    v.set_i(a, saved.0)?;
-    v.set_i(b, saved.1)?;
-    result
+    v.call(&mut Context::new(w), f, 0)
 }
-fn think(v: &mut Game, w: &mut World, e: i32, dt: f32) -> Result<()> {
-    let next = v.field(b"nextthink");
-    for _ in 0..128 {
-        let t = v.ef(e, next)?;
-        if t <= 0. || f64::from(t) > w.time + f64::from(dt) {
-            return Ok(());
+/// One of the calls about a player: `other` is whatever it was.
+pub(super) fn about(v: &mut Game, w: &mut World, e: i32, f: i32) -> Result<()> {
+    v.set_f(w.g.time, w.time as f32)?;
+    v.set_i(w.g.this, e)?;
+    run_function(v, w, f)
+}
+pub(super) fn flags(v: &Game, w: &World, e: i32) -> Result<i32> {
+    Ok(v.ef(e, w.f.flags)? as i32)
+}
+pub(super) fn set_flags(v: &mut Game, w: &World, e: i32, flags: i32) -> Result<()> {
+    v.set_ef(e, w.f.flags, flags as f32)
+}
+/// What is due inside this frame; false when it removed the entity.
+fn think(v: &mut Game, w: &mut World, e: i32) -> Result<bool> {
+    // A program that always asks for a later moment of the same frame ends here, not in a hang.
+    for _ in 0..10_000 {
+        let due = v.ef(e, w.f.nextthink)?;
+        if due <= 0. || f64::from(due) > w.time + w.frametime {
+            return Ok(true);
         }
-        let t = t.max(w.time as f32);
-        v.set_ef(e, next, 0.)?;
-        v.set_f(v.global(b"time"), t)?;
-        call(v, w, e, 0, v.ei(e, v.field(b"think"))?)?;
-        if !v.alive(e) || v.ef(e, next)? <= t {
-            return Ok(());
+        let due = if f64::from(due) < w.time {
+            w.time as f32
+        } else {
+            due
+        };
+        v.set_ef(e, w.f.nextthink, 0.)?;
+        v.set_f(w.g.time, due)?;
+        call(v, w, e, 0, v.ei(e, w.f.think)?)?;
+        if !v.alive(e) {
+            return Ok(false);
+        }
+        if v.ef(e, w.f.nextthink)? <= due {
+            return Ok(true);
         }
     }
     Err(error("think limit"))
 }
-fn touch(v: &mut Game, w: &mut World, e: i32, other: i32) -> Result<()> {
-    if v.alive(e) && v.ef(e, v.field(b"solid"))? != 0. {
-        v.set_f(v.global(b"time"), w.time as f32)?;
-        call(v, w, e, other, v.ei(e, v.field(b"touch"))?)?
+/// Two things met: each one's `touch`.
+fn impact(v: &mut Game, w: &mut World, a: i32, b: i32) -> Result<()> {
+    let saved = (v.i(w.g.this)?, v.i(w.g.other)?);
+    v.set_f(w.g.time, w.time as f32)?;
+    for (e, other) in [(a, b), (b, a)] {
+        let f = v.ei(e, w.f.touch)?;
+        if f != 0 && v.ef(e, w.f.solid)? != 0. {
+            call(v, w, e, other, f)?
+        }
     }
-    Ok(())
+    v.set_i(w.g.this, saved.0)?;
+    v.set_i(w.g.other, saved.1)
 }
-fn overlaps(v: &Game, e: i32, b: i32) -> Result<bool> {
-    let min = v.field(b"absmin");
-    let max = v.field(b"absmax");
-    let (a, c) = (v.ev(e, min)?, v.ev(e, max)?);
-    let (d, f) = (v.ev(b, min)?, v.ev(b, max)?);
-    Ok((0..3).all(|i| a[i] <= f[i] && c[i] >= d[i]))
-}
+/// Puts it in place and touches the triggers there.
 pub(super) fn relink(v: &mut Game, w: &mut World, e: i32) -> Result<()> {
     link(v, w, e)?;
-    if v.ef(e, v.field(b"solid"))? == 0. {
+    // The world and what is not solid or not alive touch nothing.
+    if e == 0 || !v.alive(e) || v.ef(e, w.f.solid)? == 0. {
         return Ok(());
     }
-    for b in query(
-        v,
-        w,
-        v.ev(e, v.field(b"absmin"))?,
-        v.ev(e, v.field(b"absmax"))?,
-        Query::Triggers,
-    )? {
-        if e != b && v.alive(e) && v.alive(b) && v.ef(b, v.field(b"solid"))? == 1. {
-            touch(v, w, b, e)?
+    let (lo, hi) = (v.ev(e, w.f.absmin)?, v.ev(e, w.f.absmax)?);
+    for b in query(v, w, lo, hi, Query::Triggers)? {
+        let f = v.ei(b, w.f.touch)?;
+        if b == e || f == 0 || v.ef(b, w.f.solid)? != 1. {
+            continue;
         }
+        let saved = (v.i(w.g.this)?, v.i(w.g.other)?);
+        v.set_f(w.g.time, w.time as f32)?;
+        call(v, w, b, e, f)?;
+        v.set_i(w.g.this, saved.0)?;
+        v.set_i(w.g.other, saved.1)?
     }
     Ok(())
 }
-fn push(v: &mut Game, w: &mut World, e: i32, dt: f32) -> Result<()> {
-    let lt = v.field(b"ltime");
-    let old = v.ef(e, lt)?;
-    let nt = v.field(b"nextthink");
-    let next = v.ef(e, nt)?;
-    let dt = dt.min((next - old).max(0.));
-    let org = v.field(b"origin");
-    let d = v.ev(e, v.field(b"velocity"))?.map(|x| x * dt);
-    if d != [0.; 3] {
-        let mut moved = vec![(e, v.ev(e, org)?)];
-        v.set_ev(e, org, add(moved[0].1, d))?;
-        link(v, w, e)?;
-        let candidates = 1..v.edict_count();
-        for node in &mut w.links {
-            node.retain(|&id| id != e);
+fn clip(v: Vec3, normal: Vec3, overbounce: f32) -> Vec3 {
+    let backoff = dot(v, normal) * overbounce;
+    std::array::from_fn(|i| {
+        let x = v[i] - normal[i] * backoff;
+        if x > -0.1 && x < 0.1 { 0. } else { x }
+    })
+}
+fn along(a: Vec3, scale: f32, b: Vec3) -> Vec3 {
+    std::array::from_fn(|i| a[i] + scale * b[i])
+}
+fn check_velocity(v: &mut Game, w: &World, e: i32) -> Result<()> {
+    for f in [w.f.origin, w.f.velocity] {
+        let x = v.ev(e, f)?;
+        if x.iter().any(|x| x.is_nan()) {
+            v.set_ev(e, f, x.map(|x| if x.is_nan() { 0. } else { x }))?
         }
-        for b in candidates {
-            if b == e || !v.alive(b) || matches!(v.ef(b, v.field(b"movetype"))? as i32, 0 | 7 | 8) {
-                continue;
-            }
-            let standing = v.ef(b, v.field(b"flags"))? as i32 & 512 != 0
-                && v.ei(b, v.field(b"groundentity"))? == e;
-            if !standing && !overlaps(v, e, b)? {
-                continue;
-            }
-            let p = v.ev(b, org)?;
-            let hit = trace(v, w, b, p, add(p, d), bounds(v, b)?, NORMAL)?;
-            if hit.fraction < 1. && v.ef(b, v.field(b"solid"))? > 1. {
-                for (id, pos) in moved {
-                    v.set_ev(id, org, pos)?;
-                    link(v, w, id)?
-                }
-                return call(v, w, e, b, v.ei(e, v.field(b"blocked"))?);
-            }
-            moved.push((b, p));
-            v.set_ev(b, org, hit.endpos)?;
-            relink(v, w, b)?
-        }
-        link(v, w, e)?
     }
-    v.set_ef(e, lt, old + dt)?;
-    if next > old && next <= old + dt {
-        v.set_ef(e, nt, 0.)?;
-        call(v, w, e, 0, v.ei(e, v.field(b"think"))?)?
+    let speed = v.ev(e, w.f.velocity)?;
+    let length = dot(speed, speed).sqrt();
+    if length > 2000. {
+        let by = 2000. / length;
+        v.set_ev(e, w.f.velocity, speed.map(|x| x * by))?
     }
     Ok(())
 }
-pub(super) fn run(v: &mut Game, w: &mut World, dt: f32) -> Result<()> {
-    let org = v.field(b"origin");
-    let vel = v.field(b"velocity");
-    let flags = v.field(b"flags");
-    let mut e = CLIENTS;
-    while e + 1 < v.edict_count() {
-        e += 1;
+fn gravity(v: &mut Game, w: &World, e: i32) -> Result<()> {
+    let mut speed = v.ev(e, w.f.velocity)?;
+    speed[2] = (f64::from(speed[2]) - f64::from(w.movevars[0]) * w.frametime) as f32;
+    v.set_ev(e, w.f.velocity, speed)
+}
+fn water(v: &mut Game, w: &mut World, e: i32) -> Result<()> {
+    let now = w.collision.point_contents(&v.ev(e, w.f.origin)?);
+    let was = v.ef(e, w.f.watertype)?;
+    let wet = now <= -3;
+    if was != 0. && wet == (was == -1.) {
+        builtins::start_sound(v, w, e, 0, b"misc/h2ohit1.wav", 255, 1.)?
+    }
+    let (kind, level) = if was == 0. || wet {
+        (now, 1)
+    } else {
+        (-1, now)
+    };
+    v.set_ef(e, w.f.watertype, kind as f32)?;
+    v.set_ef(e, w.f.waterlevel, level as f32)
+}
+fn sweep(v: &Game, w: &World, e: i32, end: Vec3, mode: i32) -> Result<Trace> {
+    trace(v, w, e, v.ev(e, w.f.origin)?, end, bounds(v, w, e)?, mode)
+}
+/// Only what is solid to the eye stops what nobody can touch.
+fn mode_of(v: &Game, w: &World, e: i32) -> Result<i32> {
+    Ok(if matches!(v.ef(e, w.f.solid)? as i32, 0 | 1) {
+        NO_MONSTERS
+    } else {
+        NORMAL
+    })
+}
+fn stuck(v: &Game, w: &World, e: i32) -> Result<bool> {
+    Ok(sweep(v, w, e, v.ev(e, w.f.origin)?, mode_of(v, w, e)?)?.startsolid)
+}
+/// Slides along what it meets, for what walks by itself.
+fn fly_move(v: &mut Game, w: &mut World, e: i32, mode: i32) -> Result<()> {
+    let primal = v.ev(e, w.f.velocity)?;
+    let mut original = primal;
+    let mut planes: Vec<Vec3> = vec![];
+    let mut left = w.frametime as f32;
+    for _ in 0..4 {
+        let speed = v.ev(e, w.f.velocity)?;
+        let t = sweep(v, w, e, along(v.ev(e, w.f.origin)?, left, speed), mode)?;
+        if t.allsolid {
+            return v.set_ev(e, w.f.velocity, [0.; 3]); // trapped
+        }
+        if t.fraction > 0. {
+            v.set_ev(e, w.f.origin, t.endpos)?;
+            original = speed;
+            planes.clear()
+        }
+        if t.fraction == 1. {
+            return Ok(());
+        }
+        let other = t.ent.unwrap_or_default() as i32;
+        if t.normal[2] > 0.7 && v.ef(other, w.f.solid)? == 4. {
+            ground(v, w, e, &t)?
+        }
+        impact(v, w, e, other)?;
         if !v.alive(e) {
-            continue;
+            return Ok(());
         }
-        let kind = v.ef(e, v.field(b"movetype"))? as i32;
-        if kind == 7 {
-            push(v, w, e, dt)?;
-            continue;
+        left -= left * t.fraction;
+        if planes.len() == 5 {
+            return v.set_ev(e, w.f.velocity, [0.; 3]);
         }
-        if kind != 4 {
-            think(v, w, e, dt)?
-        }
-        if !v.alive(e) || matches!(kind, 0 | 15) {
-            continue;
-        }
-        let mut speed = v.ev(e, vel)?.map(|x| x.clamp(-2000., 2000.));
-        let mut fl = v.ef(e, flags)? as i32;
-        if kind != 4 && speed[2] > 0. {
-            fl &= !512;
-            v.set_ef(e, flags, fl as f32)?
-        }
-        if kind == 4 && fl & 515 != 0 {
-            think(v, w, e, dt)?;
-            continue;
-        }
-        if kind != 8 && fl & 512 != 0 {
-            continue;
-        }
-        if matches!(kind, 4 | 6 | 10) {
-            speed[2] -= w.movevars[0] * dt
-        }
-        v.set_ev(e, vel, speed)?;
-        let ang = v.field(b"angles");
-        if kind != 4 {
-            v.set_ev(
-                e,
-                ang,
-                add(
-                    v.ev(e, ang)?,
-                    v.ev(e, v.field(b"avelocity"))?.map(|x| x * dt),
-                ),
-            )?
-        }
-        let mut left = dt;
-        for _ in 0..4 {
-            let p = v.ev(e, org)?;
-            let end = add(p, speed.map(|x| x * left));
-            if kind == 8 {
-                v.set_ev(e, org, end)?;
-                link(v, w, e)?;
-                break;
+        planes.push(t.normal);
+        // Along every plane met, or along the crease of two.
+        let way = (0..planes.len()).find_map(|i| {
+            let way = clip(original, planes[i], 1.);
+            (0..planes.len())
+                .all(|j| j == i || dot(way, planes[j]) >= 0.)
+                .then_some(way)
+        });
+        let speed = match (way, planes.as_slice()) {
+            (Some(way), _) => way,
+            (None, [a, b]) => {
+                let dir = [
+                    a[1] * b[2] - a[2] * b[1],
+                    a[2] * b[0] - a[0] * b[2],
+                    a[0] * b[1] - a[1] * b[0],
+                ];
+                let d = dot(dir, v.ev(e, w.f.velocity)?);
+                dir.map(|x| x * d)
             }
-            let t = trace(
-                v,
-                w,
-                e,
-                p,
-                end,
-                bounds(v, e)?,
-                if kind == 9 {
-                    MISSILE
-                } else if v.ef(e, v.field(b"solid"))? <= 1. {
-                    NO_MONSTERS
-                } else {
-                    NORMAL
-                },
-            )?;
-            v.set_ev(e, org, t.endpos)?;
-            relink(v, w, e)?;
-            if !v.alive(e) || t.fraction == 1. {
-                break;
+            _ => return v.set_ev(e, w.f.velocity, [0.; 3]),
+        };
+        let back = dot(speed, primal) <= 0.; // turned back: stop, or it would tremble in a corner
+        v.set_ev(e, w.f.velocity, if back { [0.; 3] } else { speed })?;
+        if back {
+            return Ok(());
+        }
+    }
+    Ok(())
+}
+/// Moves a door, a lift or a train with everything on it and in its way. False when something could not give way.
+fn push(v: &mut Game, w: &mut World, e: i32, by: Vec3) -> Result<bool> {
+    let lo = add(v.ev(e, w.f.absmin)?, by);
+    let hi = add(v.ev(e, w.f.absmax)?, by);
+    let from = v.ev(e, w.f.origin)?;
+    v.set_ev(e, w.f.origin, add(from, by))?;
+    link(v, w, e)?;
+    let mut moved = vec![];
+    let mut b = 0;
+    while b + 1 < v.edict_count() {
+        b += 1;
+        let kind = v.ef(b, w.f.movetype)?;
+        if !v.alive(b) || [PUSH, NONE, NOCLIP].iter().any(|&k| kind == k as f32) {
+            continue;
+        }
+        let solid = v.ef(e, w.f.solid)?;
+        v.set_ef(e, w.f.solid, 0.)?;
+        let was_stuck = stuck(v, w, b)?;
+        v.set_ef(e, w.f.solid, solid)?;
+        if was_stuck {
+            continue;
+        }
+        let fl = flags(v, w, b)?;
+        if fl & ONGROUND == 0 || v.ei(b, w.f.groundentity)? != e {
+            let (a, c) = (v.ev(b, w.f.absmin)?, v.ev(b, w.f.absmax)?);
+            if (0..3).any(|i| a[i] >= hi[i] || c[i] <= lo[i]) || !stuck(v, w, b)? {
+                continue;
             }
-            let other = t.ent.unwrap_or_default() as i32;
-            touch(v, w, e, other)?;
-            touch(v, w, other, e)?;
-            if !v.alive(e) {
-                break;
-            }
-            speed = v.ev(e, vel)?;
-            let backoff = dot(speed, t.normal) * if kind == 10 { 1.5 } else { 1. };
-            speed = sub(speed, t.normal.map(|x| x * backoff))
-                .map(|x| if x.abs() < 0.1 { 0. } else { x });
-            if t.normal[2] > 0.7 && (kind != 10 || speed[2] < 60.) {
-                ground(v, e, &t)?;
-                if kind != 4 {
-                    speed = [0.; 3];
-                    v.set_ev(e, v.field(b"avelocity"), [0.; 3])?
+        }
+        if kind != WALK as f32 {
+            set_flags(v, w, b, fl & !ONGROUND)?
+        }
+        let p = v.ev(b, w.f.origin)?;
+        let there = add(p, by);
+        v.set_ev(b, w.f.origin, there)?;
+        if !stuck(v, w, b)? {
+            moved.push((b, p));
+            link(v, w, b)?;
+            continue;
+        }
+        v.set_ev(b, w.f.origin, sub(there, by))?;
+        if !stuck(v, w, b)? {
+            continue; // fine where it was
+        }
+        moved.push((b, p));
+        let (mut min, max) = bounds(v, w, b)?;
+        if min[0] == max[0] {
+            link(v, w, b)?;
+            continue;
+        }
+        if matches!(v.ef(b, w.f.solid)? as i32, 0 | 1) {
+            // A body: crushed to a point.
+            min[0] = 0.;
+            min[1] = 0.;
+            v.set_ev(b, w.f.mins, min)?;
+            v.set_ev(b, w.f.maxs, min)?;
+            link(v, w, b)?;
+            continue;
+        }
+        v.set_ev(e, w.f.origin, from)?;
+        link(v, w, e)?;
+        let f = v.ei(e, w.f.blocked)?;
+        if f != 0 {
+            call(v, w, e, b, f)?
+        }
+        for (b, p) in moved {
+            v.set_ev(b, w.f.origin, p)?;
+            link(v, w, b)?
+        }
+        return Ok(false);
+    }
+    Ok(true)
+}
+fn pusher(v: &mut Game, w: &mut World, e: i32) -> Result<()> {
+    let old = v.ef(e, w.f.ltime)?;
+    let due = v.ef(e, w.f.nextthink)?;
+    let dt = if f64::from(due) < f64::from(old) + w.frametime {
+        (due - old).max(0.)
+    } else {
+        w.frametime as f32
+    };
+    if dt != 0. {
+        let by = v.ev(e, w.f.velocity)?;
+        if by == [0.; 3] || push(v, w, e, by.map(|x| x * dt))? {
+            v.set_ef(e, w.f.ltime, v.ef(e, w.f.ltime)? + dt)?
+        }
+    }
+    if due > old && due <= v.ef(e, w.f.ltime)? {
+        let from = v.ev(e, w.f.origin)?;
+        v.set_ef(e, w.f.nextthink, 0.)?;
+        v.set_f(w.g.time, w.time as f32)?;
+        call(v, w, e, 0, v.ei(e, w.f.think)?)?;
+        if !v.alive(e) {
+            return Ok(());
+        }
+        let by = sub(v.ev(e, w.f.origin)?, from);
+        if f64::from(dot(by, by).sqrt()) > 1. / 64. {
+            v.set_ev(e, w.f.origin, from)?;
+            push(v, w, e, by)?;
+        }
+    }
+    Ok(())
+}
+fn step(v: &mut Game, w: &mut World, e: i32) -> Result<()> {
+    if flags(v, w, e)? & (ONGROUND | FLY | SWIM) == 0 {
+        let hard = f64::from(v.ev(e, w.f.velocity)?[2]) < f64::from(w.movevars[0]) * -0.1;
+        gravity(v, w, e)?;
+        check_velocity(v, w, e)?;
+        let mode = if v.ef(e, w.f.solid)? == 0. {
+            NO_MONSTERS
+        } else {
+            NORMAL
+        };
+        fly_move(v, w, e, mode)?;
+        relink(v, w, e)?;
+        if hard && flags(v, w, e)? & ONGROUND != 0 {
+            builtins::start_sound(v, w, e, 0, b"demon/dland2.wav", 255, 1.)?
+        }
+    }
+    think(v, w, e)?;
+    water(v, w, e)
+}
+fn toss(v: &mut Game, w: &mut World, e: i32) -> Result<()> {
+    if !think(v, w, e)? {
+        return Ok(());
+    }
+    let mut fl = flags(v, w, e)?;
+    if v.ev(e, w.f.velocity)?[2] > 0. {
+        fl &= !ONGROUND;
+        set_flags(v, w, e, fl)?
+    }
+    if fl & ONGROUND != 0 {
+        return Ok(());
+    }
+    check_velocity(v, w, e)?;
+    let kind = v.ef(e, w.f.movetype)?;
+    if kind != PLAYER_FLY as f32 && kind != FLYMISSILE as f32 {
+        gravity(v, w, e)?
+    }
+    let dt = w.frametime as f32;
+    let angles = along(v.ev(e, w.f.angles)?, dt, v.ev(e, w.f.avelocity)?);
+    v.set_ev(e, w.f.angles, angles)?;
+    let end = add(v.ev(e, w.f.origin)?, v.ev(e, w.f.velocity)?.map(|x| x * dt));
+    let mode = if kind == FLYMISSILE as f32 {
+        MISSILE
+    } else {
+        mode_of(v, w, e)?
+    };
+    let t = sweep(v, w, e, end, mode)?;
+    v.set_ev(e, w.f.origin, t.endpos)?;
+    relink(v, w, e)?;
+    if let Some(other) = t.ent {
+        impact(v, w, e, other as i32)?
+    }
+    if t.fraction == 1. || !v.alive(e) {
+        return Ok(());
+    }
+    let bounce = v.ef(e, w.f.movetype)? == BOUNCE as f32;
+    let over = if bounce { 1.5 } else { 1. };
+    let speed = clip(v.ev(e, w.f.velocity)?, t.normal, over);
+    v.set_ev(e, w.f.velocity, speed)?;
+    if t.normal[2] > 0.7 && (speed[2] < 60. || !bounce) {
+        ground(v, w, e, &t)?;
+        v.set_ev(e, w.f.velocity, [0.; 3])?;
+        v.set_ev(e, w.f.avelocity, [0.; 3])?
+    }
+    water(v, w, e)
+}
+fn entity(v: &mut Game, w: &mut World, e: i32) -> Result<()> {
+    if w.edict(e).ran == w.time {
+        return Ok(());
+    }
+    w.edict(e).ran = w.time;
+    match v.ef(e, w.f.movetype)? as i32 {
+        PUSH => pusher(v, w, e),
+        NONE | LOCK => think(v, w, e).map(|_| ()),
+        NOCLIP => {
+            if think(v, w, e)? {
+                let dt = w.frametime as f32;
+                for (at, by) in [(w.f.angles, w.f.avelocity), (w.f.origin, w.f.velocity)] {
+                    v.set_ev(e, at, along(v.ev(e, at)?, dt, v.ev(e, by)?))?
                 }
+                link(v, w, e)?
             }
-            v.set_ev(e, vel, speed)?;
-            if kind != 4 || t.allsolid {
-                break;
+            Ok(())
+        }
+        STEP => step(v, w, e),
+        TOSS | BOUNCE | PLAYER_FLY | FLYMISSILE => toss(v, w, e),
+        kind => Err(VmError(format!("bad movetype {kind}"))),
+    }
+}
+/// A missile fired now flies at once, a twentieth of a second.
+fn new_missile(v: &mut Game, w: &mut World) -> Result<()> {
+    if w.g.newmis < 0 || v.i(w.g.newmis)? == 0 {
+        return Ok(());
+    }
+    let e = v.i(w.g.newmis)?;
+    v.set_i(w.g.newmis, 0)?;
+    let saved = std::mem::replace(&mut w.frametime, 0.05);
+    let result = entity(v, w, e);
+    w.frametime = saved;
+    result
+}
+/// One frame of everything but the players.
+pub(super) fn run(v: &mut Game, w: &mut World) -> Result<()> {
+    v.set_f(w.g.frametime, w.frametime as f32)?;
+    v.set_f(w.g.time, w.time as f32)?;
+    call(v, w, 0, 0, w.n.start_frame)?;
+    let retouch = |v: &Game, w: &World| {
+        if w.g.force_retouch < 0 {
+            Ok(0.)
+        } else {
+            v.f(w.g.force_retouch)
+        }
+    };
+    let mut e = 0;
+    while e < v.edict_count() {
+        if v.alive(e) {
+            if retouch(v, w)? != 0. {
+                relink(v, w, e)?
             }
-            left -= left * t.fraction;
+            if !(1..=CLIENTS).contains(&e) {
+                entity(v, w, e)?;
+                new_missile(v, w)?
+            }
         }
-        if kind == 4 && v.alive(e) {
-            think(v, w, e, dt)?
-        }
+        e += 1
+    }
+    let left = retouch(v, w)?;
+    if left != 0. {
+        v.set_f(w.g.force_retouch, left - 1.)?
     }
     Ok(())
 }
 impl Server {
-    pub fn usercmd(&mut self, e: i32, mut cmd: Usercmd) -> Result<()> {
+    /// One command of a player.
+    pub fn usercmd(&mut self, e: i32, cmd: Usercmd) -> Result<()> {
+        self.packet(e, &[cmd])
+    }
+    /// The commands of one packet of a player, oldest first.
+    pub fn packet(&mut self, e: i32, cmds: &[Usercmd]) -> Result<()> {
         let i = slot(e)?;
-        if !(0..=255).contains(&cmd.msec) || !cmd.angles.iter().all(|x| x.is_finite()) {
-            return Err(error("bad usercmd"));
-        }
         let Self { vm: v, world: w } = self;
-        cmd.side = w.strafe[i].next(cmd.side, w.safe_strafe);
-        run_cmd(v, w, e, cmd)?;
-        call(v, w, e, 0, v.function(b"PlayerPostThink"))
+        let mut touched = vec![];
+        for &(mut cmd) in cmds {
+            if !(0..=255).contains(&cmd.msec) || !cmd.angles.iter().all(|x| x.is_finite()) {
+                return Err(error("bad usercmd"));
+            }
+            cmd.side = w.strafe[i].next(cmd.side, w.safe_strafe);
+            run_cmd(v, w, e, cmd, &mut touched)?
+        }
+        undisturbed(v, w, e, w.n.post_think)?;
+        new_missile(v, w)?;
+        if let Some(&cmd) = cmds.last() {
+            self.heard_from(e, cmd)?
+        }
+        Ok(())
     }
 }
-fn run_cmd(v: &mut Game, w: &mut World, e: i32, mut cmd: Usercmd) -> Result<()> {
+/// A think of the player. A program that zeroes only the speed down of one standing on something (KTeams) is not heard:
+/// that speed is the fall the movement needs to see.
+fn undisturbed(v: &mut Game, w: &mut World, e: i32, f: i32) -> Result<()> {
+    let standing = flags(v, w, e)? & ONGROUND != 0;
+    let before = v.ev(e, w.f.velocity)?;
+    about(v, w, e, f)?;
+    let after = v.ev(e, w.f.velocity)?;
+    if standing && before[2] < 0. && after == [before[0], before[1], 0.] {
+        v.set_ev(e, w.f.velocity, before)?
+    }
+    Ok(())
+}
+fn run_cmd(
+    v: &mut Game,
+    w: &mut World,
+    e: i32,
+    mut cmd: Usercmd,
+    touched: &mut Vec<i32>,
+) -> Result<()> {
     if cmd.msec > 50 {
         cmd.msec /= 2;
-        run_cmd(v, w, e, cmd)?;
+        run_cmd(v, w, e, cmd, touched)?;
         cmd.impulse = 0;
-        return run_cmd(v, w, e, cmd);
+        return run_cmd(v, w, e, cmd, touched);
     }
     let i = slot(e)?;
-    let dt = cmd.msec as f32 * 0.001;
-    v.set_f(v.global(b"time"), w.time as f32)?;
-    v.set_f(v.global(b"frametime"), dt)?;
-    if v.ef(e, v.field(b"fixangle"))? == 0. {
-        v.set_ev(e, v.field(b"v_angle"), cmd.angles)?;
-        if v.ef(e, v.field(b"health"))? > 0. {
-            v.set_ev(
-                e,
-                v.field(b"angles"),
-                [-cmd.angles[0] / 3., cmd.angles[1], 0.],
-            )?;
-        }
-    }
-    for (key, bit) in [("button0", 0), ("button2", 1), ("button1", 2)] {
-        v.set_ef(
-            e,
-            v.field(key.as_bytes()),
-            f32::from(cmd.buttons >> bit & 1),
-        )?
+    for (f, bit) in [(w.f.button0, 0), (w.f.button2, 1), (w.f.button1, 2)] {
+        v.set_ef(e, f, f32::from(cmd.buttons >> bit & 1))?
     }
     if cmd.impulse != 0 {
-        v.set_ef(e, v.field(b"impulse"), f32::from(cmd.impulse))?
+        v.set_ef(e, w.f.impulse, f32::from(cmd.impulse))?
     }
-    call(v, w, e, 0, v.function(b"PlayerPreThink"))?;
-    think(v, w, e, dt)?;
-    let (ents, ids) = solids(v, w, e)?;
-    let shift = sub(bounds(v, e)?.0, PLAYER_MINS);
-    let org = v.field(b"origin");
-    let vel = v.field(b"velocity");
-    let flags = v.field(b"flags");
-    let fl = v.ef(e, flags)? as i32;
+    let asked = [cmd.forward, cmd.side, cmd.up].map(f32::from);
+    v.set_ev(e, w.f.movement, asked)?;
+    cmd.angles[0] = cmd.angles[0].clamp(-70., 80.);
+    let fixed = v.ef(e, w.f.fixangle)? != 0.;
+    if !fixed {
+        v.set_ev(e, w.f.v_angle, cmd.angles)?
+    }
+    if v.ef(e, w.f.health)? > 0. {
+        let mut angles = v.ev(e, w.f.angles)?;
+        if !fixed {
+            angles = [-cmd.angles[0] / 3., cmd.angles[1], 0.]
+        }
+        angles[2] = 0.;
+        v.set_ev(e, w.f.angles, angles)?
+    }
+    w.frametime = f64::from(cmd.msec) * 0.001;
+    v.set_f(w.g.frametime, w.frametime as f32)?;
+    undisturbed(v, w, e, w.n.pre_think)?;
+    think(v, w, e)?;
+
+    let shift = sub(v.ev(e, w.f.mins)?, PLAYER_MINS);
+    let kind = v.ef(e, w.f.movetype)? as i32;
     let mut state = PmoveState {
-        origin: add(v.ev(e, org)?, shift),
-        velocity: v.ev(e, vel)?,
-        onground: fl & 512 != 0,
-        kind: match v.ef(e, v.field(b"movetype"))? as i32 {
-            5 => PmType::Fly,
-            0 | 15 => PmType::None,
-            _ if v.ef(e, v.field(b"health"))? <= 0. => PmType::Dead,
+        origin: add(v.ev(e, w.f.origin)?, shift),
+        velocity: v.ev(e, w.f.velocity)?,
+        waterjumptime: v.ef(e, w.f.teleport_time)?,
+        onground: flags(v, w, e)? & ONGROUND != 0,
+        kind: match kind {
+            PLAYER_FLY => PmType::Fly,
+            NONE | LOCK => PmType::None,
+            _ if v.ef(e, w.f.health)? <= 0. => PmType::Dead,
             _ => PmType::Normal,
         },
         ..w.players[i]
     };
-    if v.field(b"teleport_time") >= 0 {
-        state.waterjumptime = v.ef(e, v.field(b"teleport_time"))?
+    let (ents, ids) = solids(v, w, e, state.origin)?;
+    if state.velocity[2] == -270. && cmd.buttons & 2 != 0 {
+        state.jump_held = true // the broken ankle of KTeams
     }
     let mut mv = pmove::Movevars::from(w.movevars);
-    let gravity = v.ef(e, v.field(b"gravity"))?;
-    if gravity != 0. {
-        mv.entgravity = gravity
+    if w.f.gravity >= 0 {
+        mv.entgravity = v.ef(e, w.f.gravity)?
     }
-    let maxspeed = v.ef(e, v.field(b"maxspeed"))?;
-    if maxspeed > 0. {
-        mv.maxspeed = maxspeed
+    if w.f.maxspeed >= 0 {
+        mv.maxspeed = v.ef(e, w.f.maxspeed)?
     }
-    cmd.angles = v.ev(e, v.field(b"v_angle"))?;
-    let u = pmove_cmd(&cmd, cmd.msec as f32);
-    if v.ef(e, v.field(b"movetype"))? == 8. {
-        pmove::spectator_move(&mv, &u, &mut state.origin, &mut state.velocity)
+    let mut u = pmove_cmd(&cmd, cmd.msec as f32);
+    let mut met = vec![];
+    if kind == NOCLIP {
+        u.angles = v.ev(e, w.f.v_angle)?;
+        pmove::spectator_move(&mv, &u, &mut state.origin, &mut state.velocity);
+        state.onground = false
     } else {
-        pmove::player_move(&w.collision, &ents, &mv, &u, &mut state)
+        pmove::server_move(&w.collision, &ents, &mv, &u, &mut state, &mut met);
     }
     w.players[i] = state;
-    v.set_ef(e, v.field(b"teleport_time"), state.waterjumptime)?;
-    v.set_ev(e, org, sub(state.origin, shift))?;
-    v.set_ev(e, vel, state.velocity)?;
-    v.set_ef(
-        e,
-        flags,
-        ((fl & !512) | if state.onground { 512 } else { 0 }) as f32,
-    )?;
-    v.set_ef(e, v.field(b"waterlevel"), f32::from(state.waterlevel))?;
-    v.set_ef(e, v.field(b"watertype"), state.watertype as f32)?;
-    let floor = state
-        .ground
-        .and_then(|i| ids.get(i))
-        .copied()
-        .unwrap_or_default();
-    v.set_ei(e, v.field(b"groundentity"), floor)?;
+    v.set_ef(e, w.f.teleport_time, state.waterjumptime)?;
+    v.set_ef(e, w.f.waterlevel, f32::from(state.waterlevel))?;
+    v.set_ef(e, w.f.watertype, state.watertype as f32)?;
+    let fl = flags(v, w, e)? & !ONGROUND;
+    if state.onground {
+        let floor = state.ground.and_then(|i| ids.get(i)).copied();
+        v.set_ei(e, w.f.groundentity, floor.unwrap_or_default())?;
+        set_flags(v, w, e, fl | ONGROUND)?
+    } else {
+        set_flags(v, w, e, fl)?
+    }
+    v.set_ev(e, w.f.origin, sub(state.origin, shift))?;
+    v.set_ev(e, w.f.velocity, state.velocity)?;
+    if !matches!(kind, NONE | LOCK) {
+        v.set_ev(e, w.f.v_angle, cmd.angles)? // the way it went, even while the game holds the view
+    }
+    if v.ef(e, w.f.solid)? == 0. {
+        return Ok(());
+    }
     relink(v, w, e)?;
-    if floor != 0 {
-        touch(v, w, floor, e)?
+    for other in met.into_iter().filter_map(|i| ids.get(i).copied()) {
+        let f = v.ei(other, w.f.touch)?;
+        if f != 0 && !touched.contains(&other) {
+            call(v, w, other, e, f)?;
+            touched.push(other)
+        }
     }
     Ok(())
 }

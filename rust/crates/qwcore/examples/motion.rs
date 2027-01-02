@@ -117,6 +117,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let door = Physent {
                     model: 1,
                     origin: [0.0, 0.0, lift],
+                    ..Physent::default()
                 };
                 let ents = [Physent::default(), door];
                 player_move(&world, &ents, &mv, &pmove_cmd(&held, 13.0), &mut sv);

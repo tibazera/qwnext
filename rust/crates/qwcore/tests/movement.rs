@@ -12,6 +12,7 @@ const BSP29: &[u8; 4] = b"\x1d\0\0\0";
 const WORLD: Physent = Physent {
     model: 0,
     origin: [0.0; 3],
+    size: None,
 };
 
 fn near(a: f32, b: f32, by: f32) -> bool {
@@ -41,6 +42,7 @@ fn traces_stop_at_the_boxes_in_every_format() {
             Physent {
                 model: 1,
                 origin: [0.0, 0.0, 64.0],
+                ..Physent::default()
             },
         ];
         let t = c.trace_line(&lift, &top, &bottom);
@@ -52,6 +54,7 @@ fn traces_stop_at_the_boxes_in_every_format() {
             Physent {
                 model: PLAYER_BOX,
                 origin: [100.0, 0.0, 24.5],
+                ..Physent::default()
             },
         ];
         let (left, right) = ([0.0, 0.0, 24.5], [105.0, 0.0, 24.5]);
@@ -63,10 +66,12 @@ fn traces_stop_at_the_boxes_in_every_format() {
             Physent {
                 model: 9,
                 origin: [0.0; 3],
+                ..Physent::default()
             },
             Physent {
                 model: -7,
                 origin: [0.0; 3],
+                ..Physent::default()
             },
         ];
         assert_eq!(c.trace(&nothing, &top, &bottom).fraction, 1.0);
