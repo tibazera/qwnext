@@ -78,7 +78,15 @@ impl UdpSocket {
     }
 
     pub fn bind_port(port: u16) -> io::Result<Self> {
-        let inner = StdUdpSocket::bind(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port))?;
+        Self::bind_v4(Ipv4Addr::UNSPECIFIED, port)
+    }
+
+    pub fn bind_loopback(port: u16) -> io::Result<Self> {
+        Self::bind_v4(Ipv4Addr::LOCALHOST, port)
+    }
+
+    fn bind_v4(ip: Ipv4Addr, port: u16) -> io::Result<Self> {
+        let inner = StdUdpSocket::bind(SocketAddrV4::new(ip, port))?;
         inner.set_nonblocking(true)?;
         Ok(Self { inner })
     }

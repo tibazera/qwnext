@@ -1,0 +1,378 @@
+//! Caller-clocked, classic QuakeWorld server.
+use qwcore::{
+    csqc::{Context, RETURN, Vm, VmError, arg},
+    proto::{Reader, Writer, entities::Entity, info},
+    world::{
+        bsp::Sight,
+        collision::{Collision, Vec3},
+    },
+};
+
+type Result<T> = std::result::Result<T, VmError>;
+type Game = Vm<World>;
+const CLIENTS: i32 = 32;
+fn error(s: &str) -> VmError {
+    VmError(s.into())
+}
+
+pub struct Server {
+    pub vm: Vm<World>,
+    pub world: World,
+}
+mod net;
+pub use net::Host;
+mod area;
+mod builtins;
+mod physics;
+mod snapshot;
+#[derive(Debug)]
+pub enum Event {
+    Frag(i32, i32),
+    Command(Vec<u8>),
+    Print(Vec<u8>),
+}
+fn slot(e: i32) -> Result<usize> {
+    if !(1..=CLIENTS).contains(&e) {
+        return Err(error("invalid client"));
+    }
+    Ok((e - 1) as usize)
+}
+pub struct World {
+    pub safe_strafe: i32,
+    pub movevars: [f32; 10],
+    players: [qwcore::world::pmove::PmoveState; 32],
+    strafe: [qwcore::client::prediction::SafeStrafe; 32],
+    active: [bool; 32],
+    links: Vec<i32>,
+    unreliable: [Vec<u8>; 32],
+    elapsed: f64,
+    reliable: Vec<u8>,
+    direct: [Vec<u8>; 32],
+    multicast: Vec<u8>,
+    parms: [[f32; 16]; 32],
+    pub events: Vec<Event>,
+    pub next_map: Option<Vec<u8>>,
+    pub cvars: std::collections::BTreeMap<Vec<u8>, f32>,
+    pub time: f64,
+    pub map: String,
+    pub checksums: qwcore::fs::MapChecksums,
+    pub collision: Collision,
+    pub sight: Option<Sight>,
+    pub models: Vec<Vec<u8>>,
+    pub sounds: Vec<Vec<u8>>,
+    pub styles: [Vec<u8>; 64],
+    pub serverinfo: Vec<u8>,
+    pub userinfo: [Vec<u8>; 32],
+    pub baselines: Vec<Entity>,
+    pub signon: Vec<Vec<u8>>,
+    loading: bool,
+}
+
+impl World {
+    fn flush_signon(&mut self) -> Result<()> {
+        if self.signon.last().is_some_and(|v| v.len() >= 1450 - 512) {
+            if self.signon.len() >= 15 {
+                return Err(error("signon overflow"));
+            }
+            self.signon.push(Vec::new());
+        }
+        Ok(())
+    }
+    fn signon_write(&mut self, b: &[u8]) -> Result<()> {
+        if !self.loading || b.len() > 1450 {
+            return Err(error("invalid signon write"));
+        }
+        if self.signon.last().is_none_or(|v| v.len() + b.len() > 1450) {
+            return Err(error("signon message overflow"));
+        }
+        self.signon
+            .last_mut()
+            .ok_or_else(|| error("missing signon"))?
+            .extend(b);
+        Ok(())
+    }
+}
+fn precache(vm: &mut Game, ctx: &mut Context<World>, n: i32) -> Result<()> {
+    let w = &mut ctx.host;
+    let name = vm.s(arg(0))?;
+    if !w.loading || name.is_empty() || name.len() >= 64 {
+        return Err(error("invalid precache"));
+    }
+    let list = if matches!(n, 19 | 76) {
+        &mut w.sounds
+    } else {
+        &mut w.models
+    };
+    if !list.iter().any(|x| x == name) {
+        if list.len() >= 256 {
+            return Err(error("classic precache overflow"));
+        }
+        list.push(name.to_vec())
+    }
+    vm.set_i(RETURN, vm.i(arg(0))?)
+}
+fn coord(x: f32) -> i16 {
+    (x * 8.).round() as i32 as i16
+}
+fn angle(x: f32) -> u8 {
+    (f64::from(x) * 256. / 360.).round() as i32 as u8
+}
+fn baseline(s: &Entity) -> Vec<u8> {
+    let mut b = Writer::default();
+    b.u8(22);
+    b.s16(s.number as i16);
+    b.bytes
+        .extend([s.model as u8, s.frame as u8, s.colormap, s.skin as u8]);
+    for i in 0..3 {
+        b.s16(coord(s.origin[i]));
+        b.u8(angle(s.angles[i]))
+    }
+    b.bytes
+}
+fn entity(v: &Game, e: i32) -> Result<Entity> {
+    Ok(Entity {
+        number: e as usize,
+        model: v.ef(e, v.field(b"modelindex"))? as i32,
+        origin: v.ev(e, v.field(b"origin"))?,
+        angles: v.ev(e, v.field(b"angles"))?,
+        frame: v.ef(e, v.field(b"frame"))? as u16,
+        skin: v.ef(e, v.field(b"skin"))? as i16,
+        effects: v.ef(e, v.field(b"effects"))? as u32,
+        colormap: v.ef(e, v.field(b"colormap"))? as u8,
+        ..Entity::default()
+    })
+}
+fn token<'a>(s: &mut &'a str) -> Result<&'a str> {
+    loop {
+        *s = s.trim_start();
+        if s.starts_with("//") {
+            *s = s.split_once('\n').map_or("", |p| p.1);
+            continue;
+        }
+        break;
+    }
+    if let Some(rest) = s.strip_prefix('"') {
+        let (word, tail) = rest
+            .split_once('"')
+            .ok_or_else(|| error("unterminated entity string"))?;
+        *s = tail;
+        return Ok(word);
+    }
+    let n = if s.starts_with(['{', '}']) {
+        1
+    } else {
+        s.find(|c: char| c.is_whitespace() || matches!(c, '{' | '}'))
+            .unwrap_or(s.len())
+    };
+    let (word, tail) = s.split_at(n);
+    *s = tail;
+    Ok(word)
+}
+fn parse_entity(v: &mut Game, e: i32, s: &mut &str) -> Result<()> {
+    loop {
+        let key = token(s)?.trim_end();
+        if key == "}" {
+            return Ok(());
+        }
+        if key.is_empty() {
+            return Err(error("missing entity key"));
+        }
+        let value = token(s)?;
+        let (key, value) = match key {
+            "angle" => ("angles", format!("0 {value} 0")),
+            "light" => ("light_lev", value.to_owned()),
+            _ => (key, value.replace("\\n", "\n")),
+        };
+        let f = v.field(key.as_bytes());
+        match v.field_type(key.as_bytes()) {
+            Some(b's') => {
+                let h = v.new_string(value.into_bytes())?;
+                v.set_ei(e, f, h)?
+            }
+            Some(b'f') => v.set_ef(e, f, value.parse().unwrap_or_default())?,
+            Some(b'v') => {
+                let mut xs = value.split_whitespace();
+                v.set_ev(
+                    e,
+                    f,
+                    std::array::from_fn(|_| {
+                        xs.next().and_then(|x| x.parse().ok()).unwrap_or_default()
+                    }),
+                )?
+            }
+            Some(b'e') => v.set_ei(e, f, value.parse().map_err(|_| error("bad entity"))?)?,
+            Some(b'n') => v.set_ei(e, f, v.function(value.as_bytes()))?,
+            Some(b'd') => v.set_ei(e, f, v.field(value.as_bytes()))?,
+            _ => {}
+        }
+    }
+}
+impl Server {
+    pub fn spawn(map: &str, bsp: &[u8], progs: &[u8]) -> Result<Self> {
+        if map.is_empty()
+            || map.len() > 54
+            || !map
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+        {
+            return Err(error("invalid map name"));
+        }
+        let collision = Collision::load(bsp).map_err(|_| error("bad BSP"))?;
+        let mut r = Reader::new(bsp);
+        let lump = (|| {
+            r.s32().ok()?;
+            let off = r.s32().ok()? as usize;
+            let len = r.s32().ok()? as usize;
+            bsp.get(off..)?.get(..len)
+        })();
+        let lump = lump
+            .filter(|l| l.len() <= 4 << 20)
+            .ok_or_else(|| error("bad entities"))?;
+        let text = String::from_utf8_lossy(lump);
+        let mut s = text.split('\0').next().unwrap_or_default();
+        let mut models = vec![vec![], format!("maps/{map}.bsp").into_bytes()];
+        if collision.models() > 255 {
+            return Err(error("too many models"));
+        }
+        for i in 1..collision.models() {
+            models.push(format!("*{i}").into_bytes())
+        }
+        let mut serverinfo = br"\hostname\QWNext\maxclients\32\deathmatch\1".to_vec();
+        info::set_key(&mut serverinfo, b"map", map.as_bytes());
+        let mut w = World {
+            active: [false; 32],
+            safe_strafe: 0,
+            movevars: [800., 100., 320., 500., 10., 10., 10., 4., 4., 1.],
+            players: Default::default(),
+            strafe: Default::default(),
+            links: vec![],
+            unreliable: Default::default(),
+            elapsed: 0.,
+            reliable: vec![],
+            direct: Default::default(),
+            multicast: vec![],
+            parms: [[0.; 16]; 32],
+            events: vec![],
+            next_map: None,
+            cvars: [(b"deathmatch".to_vec(), 1.), (b"sv_gravity".to_vec(), 800.)].into(),
+            map: map.into(),
+            checksums: qwcore::fs::map_checksums(bsp).ok_or_else(|| error("bad BSP lump"))?,
+            time: 1.,
+            collision,
+            sight: Sight::load_map(bsp),
+            models,
+            sounds: vec![vec![]],
+            styles: std::array::from_fn(|_| vec![]),
+            userinfo: Default::default(),
+            serverinfo,
+            signon: vec![vec![]],
+            baselines: vec![],
+            loading: true,
+        };
+        let mut v = Game::new(progs)?;
+        if v.field(b"classname") < 0 || v.field(b"origin") < 0 || v.field(b"movetype") < 0 {
+            return Err(error("missing server fields"));
+        }
+        v.add_pure_builtins();
+        builtins::install(&mut v)?;
+        for n in [19, 20, 75, 76] {
+            v.builtin(n, precache)?
+        }
+        for _ in 0..CLIENTS {
+            v.spawn()?;
+        }
+        v.world_writable = true;
+        v.set_s(v.global(b"mapname"), map.as_bytes().to_vec())?;
+        v.set_f(v.global(b"time"), 1.)?;
+        let model = v.new_string(w.models[1].clone())?;
+        v.set_ei(0, v.field(b"model"), model)?;
+        for (key, x) in [("modelindex", 1.), ("solid", 4.), ("movetype", 7.)] {
+            v.set_ef(0, v.field(key.as_bytes()), x)?
+        }
+        let start = v.function(b"StartFrame");
+        physics::call(&mut v, &mut w, 0, 0, start)?;
+        let mut first = true;
+        loop {
+            match token(&mut s)? {
+                "{" => {}
+                "" if !first => break,
+                _ => return Err(error("expected entity")),
+            }
+            let e = if first { 0 } else { v.spawn()? };
+            first = false;
+            parse_entity(&mut v, e, &mut s)?;
+            let class = v.string(v.ei(e, v.field(b"classname"))?)?;
+            if e == 0 && class != b"worldspawn" {
+                return Err(error("missing worldspawn"));
+            }
+            let f = v.function(class);
+            if e != 0 && (f == 0 || v.ef(e, v.field(b"spawnflags"))? as i32 & 2048 != 0) {
+                v.remove(e)?;
+                continue;
+            }
+            v.set_i(v.global(b"self"), e)?;
+            v.call(&mut Context::new(&mut w), f, 0)?;
+            w.flush_signon()?;
+        }
+        v.world_writable = false;
+        w.loading = false;
+        let mut server = Self { vm: v, world: w };
+        for _ in 0..2 {
+            server.physics(0.1)?;
+            server.world.time += 0.1;
+        }
+        let Self { vm: v, world: w } = &mut server;
+        w.baselines
+            .resize(v.edict_count() as usize, Entity::default());
+        w.loading = true;
+        for e in 0..v.edict_count() {
+            if !v.alive(e) {
+                continue;
+            }
+            let mut state = entity(v, e)?;
+            state.effects = 0;
+            state.colormap = 0;
+            if (1..=CLIENTS).contains(&e) {
+                state.colormap = e as u8;
+                state.model = w
+                    .models
+                    .iter()
+                    .position(|x| x == b"progs/player.mdl")
+                    .unwrap_or_default() as i32
+            } else if state.model == 0 {
+                continue;
+            }
+            w.flush_signon()?;
+            w.signon_write(&baseline(&state))?;
+            w.baselines[e as usize] = state;
+        }
+        w.loading = false;
+        Ok(server)
+    }
+    pub fn frame(&mut self, dt: f64) -> Result<()> {
+        if !dt.is_finite() || dt < 0. {
+            return Err(error("invalid frame time"));
+        }
+        if !(self.world.time + dt).is_finite() {
+            return Err(error("clock overflow"));
+        }
+        self.world.time += dt;
+        self.world.elapsed += dt;
+        if self.world.elapsed < 0.013 {
+            return Ok(());
+        }
+        let dt = std::mem::take(&mut self.world.elapsed).min(0.1);
+        self.physics(dt)
+    }
+    fn physics(&mut self, dt: f64) -> Result<()> {
+        let Self { vm: v, world: w } = self;
+        v.set_f(v.global(b"time"), w.time as f32)?;
+        v.set_f(v.global(b"frametime"), dt as f32)?;
+        v.set_i(v.global(b"self"), 0)?;
+        v.set_i(v.global(b"other"), 0)?;
+        let f = v.function(b"StartFrame");
+        physics::call(v, w, 0, 0, f)?;
+        physics::run(v, w, dt as f32)?;
+        Ok(())
+    }
+}

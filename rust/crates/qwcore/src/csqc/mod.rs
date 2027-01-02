@@ -305,6 +305,13 @@ impl<H> Vm<H> {
     pub fn field(&self, name: &[u8]) -> i32 {
         self.lookup(&self.fields, name)
     }
+    pub fn field_type(&self, name: &[u8]) -> Option<u8> {
+        let k = self
+            .fields
+            .binary_search_by(|d| self.text[d.name.clone()].cmp(name))
+            .ok()?;
+        Some(self.fields[k].kind)
+    }
     pub fn globals_with_prefix(&self, prefix: &[u8]) -> impl Iterator<Item = (&[u8], i32)> {
         self.defs
             .iter()

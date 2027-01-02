@@ -1,6 +1,6 @@
 # Cliente em Rust (`rust/`)
 
-A migração segue [o quadro de etapas](../plano-rust.md) na branch `rust`. O C/C++ continua sendo o cliente jogável e a referência. Rust tem fundação Cargo e a camada de protocolo headless; ainda não tem sessão de rede, janela ou gameplay integrado.
+A migração segue [o quadro de etapas](../plano-rust.md) na branch `rust`. O C/C++ continua sendo o cliente jogável e a referência. O servidor Rust já executa sessões locais sem interface gráfica. A integração com o cliente jogável ainda está pendente.
 
 ## Estrutura e contratos
 
@@ -8,6 +8,7 @@ A migração segue [o quadro de etapas](../plano-rust.md) na branch `rust`. O C/
 |---|---|
 | `rust/Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` | Workspace, dependências e compilador fixados |
 | `rust/crates/qwcore` | Biblioteca sem janela/Vulkan |
+| `rust/crates/qwserver` | Servidor QuakeWorld local e exemplos de sessão |
 | `rust/crates/qwnext` | CLI inicial, por enquanto apenas `--version` |
 | `qwcore::proto::{Reader, Writer, ReadError}` | Leitura/escrita little-endian, strings Quake, coordenadas e ângulos |
 | `proto::protocol` | Versão 28, opcodes SVC/CLC, masks de extensões e `Usercmd` |
@@ -215,6 +216,44 @@ As partes já portadas foram escritas contra `18d5acf`; o C++ seguiu. Entrou o q
 Ficam para as etapas delas: `demo/mvdz`, `net/https` e `net/signin`.
 
 Evidência: as comparações de protocolo, assets, cfg, rede e demos foram ampliadas com esses casos e batem com o C++.
+
+## Etapa 19 — Servidor local em Rust
+
+`qwserver` depende apenas de `qwcore`. Os exemplos executam a simulação e o protocolo em Rust, sem iniciar MVDSV. A integração com o comando `map` do cliente C++ continua como antes. A etapa tem uma sessão de referência local, mas a equivalência completa com MVDSV ainda está em aberto.
+
+| Entrada | Contrato |
+|---|---|
+| `Server::spawn(map, bsp, progs)` | Nome sem extensão, bytes do BSP e QuakeC v6. Carrega colisão, visibilidade e entidades, chama as funções de criação, executa dois quadros de 100 ms e monta as baselines. O mundo ocupa o índice 0 e os jogadores ocupam 1 a 32. |
+| `Server::frame(dt)` | Recebe segundos decorridos em `f64`. Acumula intervalos inferiores a 13 ms e limita a física de cada chamada a 100 ms. Não abre arquivos nem sockets. |
+| `Server::usercmd(entidade, comando)` | Aplica `SafeStrafe`, divide comandos acima de 50 ms e usa `world::pmove`. O caminho de rede verifica o checksum do mapa no primeiro `prespawn`, o checksum de cada movimento e o tempo disponível para o jogador. |
+| `Host::new(server)`, `receive(addr, bytes)`, `frame(dt)` | Processa datagramas completos. Retorna uma resposta opcional para o remetente. Pacotes repetidos são descartados. Uma mensagem inválida de um cliente identificado pode encerrar aquela sessão. Com o host, avance o tempo por `Host::frame`. |
+| `Host::poll(socket)` | Consome até 64 datagramas sem bloquear. O exemplo usa `UdpSocket::bind_loopback(0)` e imprime a porta atribuída em 127.0.0.1. |
+| `Host::allow_download(caminho, dados)` | O aplicativo publica explicitamente cada arquivo. Aceita até 16 MiB por arquivo, em `maps/`, `sound/`, `progs/` ou `skins/`, com extensão BSP, WAV, MDL, SPR ou PCX. Envia até 768 bytes por bloco. Um pedido não abre arquivos no disco. |
+
+O estado de `World` inclui precaches, estilos de luz, informações do servidor e dos clientes, buffers de entrada e baselines. O chamador consome `events` (impressões, comandos locais e frags, até 256 eventos pendentes) e `next_map`. Comandos vindos de QuakeC não são executados pelo sistema operacional. A etapa 20 poderá integrar o módulo nativo no ponto de chamada das regras em `physics::call`.
+
+O perfil clássico usa protocolo 28, 256 posições por precache (incluindo a vazia), 64 estilos de luz, até 15 buffers de 1.450 bytes na entrada e histórico de 64 quadros. A VM aceita 4.096 entidades. Os snapshots clássicos usam números de entidade de nove bits e até 64 entidades além dos jogadores. A lista de entidades do BSP aceita até 4 MiB. Por cliente há até 16 comandos por pacote, uma fila confiável de 16 KiB, crédito de movimento de até 250 ms e limite de 128 pacotes por segundo com rajada de 64. O host guarda até 1.024 desafios por 60 segundos e encerra sessões após 65 segundos de inatividade.
+
+### Reprodução e evidências
+
+Dentro de `rust/`, o primeiro exemplo usa um mapa de caixas e bytecode criados em memória. O segundo lê dados da instalação local pela VFS e requer `qwprogs.dat`.
+
+```sh
+cargo run -p qwserver --example session --locked --offline -j 4
+cargo run -p qwserver --example local --locked --offline -j 4 -- C:/qwnext dm6
+cargo test -p qwserver --locked --offline -j 4
+cargo test -p qwserver --locked --offline -j 4 --test session local_dm6 -- --ignored --nocapture
+```
+
+No Windows, os 12 testes regulares passaram. A sessão percorreu desafio, conexão, `new`, `soundlist`, `modellist`, `prespawn`, `spawn` e `begin`. Após um comando de 25 ms, `svc::Parser` recebeu a posição `[2, 0, 24]` e a mesma velocidade de `client::prediction::predict_own`. Há testes de UDP local, pacotes inválidos, inclusão, alteração e remoção por delta, downloads, callbacks, plataforma, queda, voo, quique e movimento em degraus. O teste opcional leu DM6 de `C:/qwnext` e carregou a visibilidade com o programa sintético. A VFS não encontrou `qwprogs.dat`. Nenhum dado comercial acompanha os testes.
+
+As comparações existentes com o C++ coincidiram em 252 casos de VM, 145 de rede, 24 de arquivos e 1.685 pacotes e prefixos de protocolo. Essas comparações cobrem componentes compartilhados. Ainda falta uma comparação direta da simulação com MVDSV e uma sessão com as regras reais.
+
+### Limites atuais
+
+- A colisão usa uma lista de entidades vinculadas, caixas e os hulls de ponto e jogador. Faltam o hull de monstros grandes, a reprodução completa de contatos do jogador, colisões simultâneas em vários planos e casos especiais de plataformas, projéteis e IA. A ordem e os arredondamentos da física ainda não foram validados contra o servidor C.
+- A visibilidade usa a PVS da folha do observador quando disponível, com visibilidade total na ausência de dados válidos. O som aproxima a PHS por distância e PVS. Os comandos de cliente, cvars e builtins cobrem parte do comportamento de MVDSV. Não há negociação de extensões FTE nem compensação de latência.
+- KTX nativo e bots ficam na etapa 20. Gravação MVD, QTV, login e RCON ficam de fora.
 
 ## Compilar e validar
 

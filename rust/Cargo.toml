@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/qwcore", "crates/qwgpu", "crates/qwnext"]
+members = ["crates/qwcore", "crates/qwgpu", "crates/qwnext", "crates/qwserver"]
 
 [workspace.package]
 version = "0.1.11"  # the same as project() in CMakeLists.txt; a test compares them

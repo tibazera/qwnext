@@ -50,6 +50,14 @@ impl Netchan {
 
     /// Builds one outgoing packet. `unreliable` is appended if it fits.
     pub fn transmit(&mut self, unreliable: &[u8]) -> Vec<u8> {
+        self.packet(unreliable, Some(self.qport))
+    }
+
+    /// Server packets have no qport and answer the sequence of the client command.
+    pub fn reply(&mut self, unreliable: &[u8]) -> Vec<u8> {
+        self.packet(unreliable, None)
+    }
+    fn packet(&mut self, unreliable: &[u8], qport: Option<u16>) -> Vec<u8> {
         let mut send_reliable = self.incoming_acknowledged > self.last_reliable_sequence
             && self.incoming_reliable_acknowledged != self.reliable_sequence;
 
@@ -72,14 +80,18 @@ impl Netchan {
             (self.incoming_sequence as u32) | ((self.incoming_reliable_sequence as u32) << 31);
         w.s32(seq as i32);
         w.s32(ack as i32);
-        w.s16(self.qport as i16);
+        if let Some(port) = qport {
+            w.s16(port as i16)
+        }
         self.outgoing_sequence = self.outgoing_sequence.wrapping_add(1);
 
         if send_reliable {
             w.bytes.extend_from_slice(&self.reliable_buf);
             self.last_reliable_sequence = self.outgoing_sequence;
         }
-        if w.bytes.len() + unreliable.len() <= Self::MAX_MSG_LEN + 10 {
+        if w.bytes.len() + unreliable.len()
+            <= Self::MAX_MSG_LEN + if qport.is_some() { 10 } else { 8 }
+        {
             w.bytes.extend_from_slice(unreliable);
         }
         w.bytes
@@ -114,6 +126,20 @@ impl Netchan {
             self.incoming_reliable_sequence ^= 1;
         }
         Some(8)
+    }
+
+    /// Validate the extra client header and keep server snapshots aligned after loss.
+    pub fn process_client(&mut self, pkt: &[u8]) -> Option<usize> {
+        if pkt.get(8..10)? != self.qport.to_le_bytes() {
+            return None;
+        }
+        self.process(pkt)?;
+        self.outgoing_sequence = self.incoming_sequence;
+        Some(10)
+    }
+
+    pub fn pending_bytes(&self) -> usize {
+        self.pending.iter().map(Vec::len).sum::<usize>() + self.reliable_buf.len()
     }
 
     pub fn outgoing_sequence(&self) -> i32 {
