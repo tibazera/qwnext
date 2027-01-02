@@ -82,8 +82,23 @@ bool QwdReader::next(QwdRecord& rec) {
     rec.data.clear();
     switch (rec.type) {
     case dem_cmd:
-        rec.data.resize(36);
-        if (!rd(rec.data.data(), 36)) { err_ = "truncated dem_cmd"; return false; }
+        if (!cmdSize_) {  // unezQuake's usercmd_t is 4 bytes longer, and nothing in the file says so but where the next record starts
+            const auto at = f_.tellg();
+            uint8_t b[45] = {};
+            f_.read(reinterpret_cast<char*>(b), sizeof(b));
+            const auto got = static_cast<size_t>(f_.gcount());
+            f_.clear();
+            f_.seekg(at);
+            auto record = [&](size_t p) {
+                float when;
+                std::memcpy(&when, b + p, 4);
+                return got >= p + 5 && b[p + 4] <= dem_set && when >= rec.time - 1 && when < rec.time + 60;
+            };
+            cmdSize_ = !record(36) && record(40) ? 40 : 36;
+        }
+        rec.data.resize(cmdSize_);
+        if (!rd(rec.data.data(), cmdSize_)) { err_ = "truncated dem_cmd"; return false; }
+        if (cmdSize_ == 40) rec.data.erase(rec.data.begin() + 24, rec.data.begin() + 28);
         return true;
     case dem_read: {
         int32_t len;

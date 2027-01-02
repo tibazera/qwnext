@@ -8,6 +8,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 
 - An old config that names a file with accents (`exec configuração.cfg`, saved by another client) closed the game. Now the file is found.
 - An alias that repeats its own words until memory ran out, and an `if` with a search pattern that never ended, no longer freeze or close the game.
+- Demos recorded with unezQuake (.qwd) did not open. Now they play.
 - Museum: every board has the same five columns, Classic, Remaster, nQuake, camQuake and QWNext. Health and ammo boxes of nQuake and camQuake were missing. A look that would only repeat another is not shown. The lightning bolt can have a Remaster look too, and so can what is left of a player. The new building, a straight hall with four rooms on each side, comes in the art package.
 - Museum: the weapon no longer vanishes from your hand when you choose another look. The old one stays until the new one is read, and a look already chosen comes back at once.
 - Players with color codes in the name show without the codes everywhere: scoreboard, frag list, name over the player, menus, servers. Their frags and deaths are counted again.
@@ -18,7 +19,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - Three new HUDs without pictures of weapons: Arena, Edge and Core. Large numbers, a bar under each, weapons by name, in the color of the menu. Arena is what a new player gets; the older ones stay.
 - The Classic menu is now QuakeWorld's own menu, better: words down the middle that the arrow keys and Enter walk, our Q turning beside the one chosen, brown stone, the letters of charset 21, and the game behind it. Esc goes back to the words.
 - The Industrial menu is now a machine: bolted steel plates, stencil letters, a rail of keys on the left, and a Home of its own.
-- Map textures: Competitive, a design of our own for the most played maps (r_newart_world 6). aerowalk, ztndm3, e1m2, dm6, dm4 and schloss so far: stone, marble, mosaic, jade and gold, each map in colors of its own, where a player stands out.
+- Map textures: Competitive, a design of our own for the most played maps (r_newart_world 6). aerowalk, ztndm3, e1m2, dm6, dm4, schloss and dm3 so far: stone, marble, mosaic, jade, gold, ceramic and oak, each map in colors of its own, where a player stands out.
 - HUD editor made again from nothing: pieces with plain names, drag to move, pull a corner to resize, things line up by themselves, undo and redo, and Cancel. No more letters to learn.
 - Settings > HUD: one row, Look of the HUD, in place of Ready HUDs and HUD style, which undid each other. The pictures of the elements show only with the HUD that uses them. Long lists show the name between the arrows, without a count.
 - Items on the map: one row chooses 3D models, nQuake's pictures (those of ezQuake's simple items), our signs or little models. Simple boxes rise and fall too, as in ezQuake.

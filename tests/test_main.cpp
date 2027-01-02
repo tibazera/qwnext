@@ -3550,12 +3550,22 @@ static void testRecordedAngles() {
         q.finish(1.03f);
         assert(q.ok());
     }
-    DemoPlayer d(path);
-    assert(d.advance(0.005) && d.parser().paused && d.parser().movevars[2] == 200);
-    assert(d.advance(1) && d.parser().playernum == 2 && !d.parser().paused);
-    const PlayerState& me = d.parser().playerStates[2];
-    assert(me.viewangles[0] == 12 && me.viewangles[1] == -77 && me.origin[2] == 30);
-    assert(d.parser().intermission && d.parser().intermissionOrigin[1] == 2 && d.parser().intermissionAngles[1] == 90);
+    for (int wide = 0; wide < 2; wide++) {
+        if (wide) {  // the same as unezQuake writes it: 4 bytes more after the buttons of each command
+            std::string all;
+            { std::ifstream in(path, std::ios::binary); all.assign(std::istreambuf_iterator<char>(in), {}); }
+            int32_t len;
+            std::memcpy(&len, all.data() + 5, 4);
+            all.insert(static_cast<size_t>(9 + len + 5 + 24), 4, '\0');
+            std::ofstream(path, std::ios::binary) << all;
+        }
+        DemoPlayer d(path);
+        assert(d.advance(0.005) && d.parser().paused && d.parser().movevars[2] == 200);
+        assert(d.advance(1) && d.parser().playernum == 2 && !d.parser().paused);
+        const PlayerState& me = d.parser().playerStates[2];
+        assert(me.viewangles[0] == 12 && me.viewangles[1] == -77 && me.origin[2] == 30);
+        assert(d.parser().intermission && d.parser().intermissionOrigin[1] == 2 && d.parser().intermissionAngles[1] == 90);
+    }
     std::remove(path.c_str());
 }
 

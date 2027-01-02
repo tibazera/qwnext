@@ -402,7 +402,106 @@ def schloss(P):
     return t
 
 
-MAPS = dict(dm4=(pavilion, dm4), schloss=(castle, schloss), dm6=(jade, dm6), aerowalk=(palace, aerowalk), ztndm3=(south, ztndm3), e1m2=(keep, e1m2))
+# The gallery of the future: white ceramic, light oak, bronze, terrazzo, and light let into the joints.
+GLOW = np.float32([120, 225, 240])
+
+
+def gallery():
+    k = .9
+    return dict(field=MAT("ft_ceramic", 1, k, (1.03, .99, .93)), oak=MAT("ft_oak", 1, k * .95), base=MAT("mt_gold", 1, k * .5, (1, .92, .8), .7), gold=MAT("mt_gold", 1, k * 1.05, (1.15, .88, .72), .9), metal=MAT("ft_teal", 1, k * 1.25),
+                floor=MAT("ft_terrazzo", .5, k * .62, (.74, 1.0, .98), .8), pale=MAT("ft_terrazzo", .5, k * .9, (1, .99, .95)), deep=MAT("ft_oak", 1, k * .95), dark=MAT("ft_teal", 1, k))
+
+
+class Lit(Tex):  # a picture that also keeps what shines in it
+    def __init__(self, w, h): super().__init__(w, h); self.g = Tex(w, h)
+
+    def light(self, x, y, w, h, by=.75):
+        X, Y, W, H = (int(round(v * U)) for v in (x, y, w, h)); m = U * 3
+        yy, xx = np.mgrid[0:self.h * U, 0:self.w * U]
+        d = np.hypot(np.maximum(np.maximum(X - xx, xx - (X + W - 1)), 0), np.maximum(np.maximum(Y - yy, yy - (Y + H - 1)), 0))
+        halo = (np.clip(1 - d / m, 0, 1) ** 2 * .3)[..., None]
+        self.a = self.a * (1 - halo) + GLOW * halo; self.g.a = np.maximum(self.g.a, GLOW * halo * .5)
+        self.a[Y:Y + H, X:X + W] = GLOW; self.g.a[Y:Y + H, X:X + W] = GLOW * by
+        return self
+
+    def both(self): return self, self.g
+
+
+def ceramic(w, h, P, joints=(64,), skirt=True):  # big plates, a copper line in each joint, a skirting of bronze
+    t = Lit(w, h).fill(P["field"])
+    for y in joints: t.line(y, P["gold"], .5)
+    for x in (0, w - .25): t.a[:, int(x * U):int((x + .25) * U)] *= .72
+    return t.fill(P["base"], 0, h - 10, w, 10).line(h - 10.5, P["gold"], .75) if skirt else t
+
+
+def slats(w, h, P, across=False, step=8):  # boards of oak with a shadow between them
+    t = Tex(w, h).fill(P["oak"]) if not across else Tex(w, h)
+    if across: t.a = np.ascontiguousarray(Tex(h, w).fill(P["oak"]).a.transpose(1, 0, 2))
+    rng = np.random.default_rng(3); n = (h if across else w) // step
+    for i in range(n):
+        at = slice(i * step * U, (i + 1) * step * U); cut = slice(i * step * U, i * step * U + 4); lip = slice(i * step * U + 4, i * step * U + 6); k = 1 + .07 * rng.uniform(-1, 1)
+        if across: t.a[at] *= k; t.a[cut] *= .35; t.a[lip] *= 1.15
+        else: t.a[:, at] *= k; t.a[:, cut] *= .35; t.a[:, lip] *= 1.15
+    return t
+
+
+def wing(t, P, mat, x, y, w, h, lean, glow=True):  # a panel that narrows to the top, light along its edge
+    S = 2; m = [Image.new("L", (t.w * U * S, t.h * U * S)) for _ in range(2)]
+    for im, o in zip(m, (0, .75)): ImageDraw.Draw(im).polygon([(v * U * S) for p in ((x + lean + o, y + o), (x + w - lean - o, y + o), (x + w - o * 1.2, y + h - o), (x + o * 1.2, y + h - o)) for v in p], fill=255)
+    out, inn = (np.asarray(im.resize((t.w * U, t.h * U), Image.LANCZOS), np.float32)[..., None] / 255 for im in m)
+    rim = np.broadcast_to(GLOW, t.a.shape) if glow else Tex(t.w, t.h).fill(P["gold"]).a
+    t.a = t.a * (1 - out) + rim * out; t.a = t.a * (1 - inn) + Tex(t.w, t.h).fill(mat).a * inn
+    if glow: t.g.a = np.maximum(t.g.a, GLOW * .6 * np.clip(out - inn, 0, 1))
+    return t
+
+
+def rail(w, h, P, glow=False):  # the slim pieces: oak between two copper lines
+    t = Lit(w, h)
+    if w > h:
+        t.a = np.ascontiguousarray(Tex(h, w).fill(P["oak"]).a.transpose(1, 0, 2)); t.line(0, P["gold"], .75).line(h - 1, P["gold"], .75)
+        return t.light(0, h / 2 - 1, w, 2).both() if glow else t
+    t.fill(P["oak"])
+    for x in (0, w - .75): t.fill(P["gold"], x, 0, .75, h)
+    return t.light(w / 2 - 1, 0, 2, h).both() if glow else t
+
+
+def console(P, seed):  # a wall of instruments: lines of light of different lengths on dark metal
+    t = Lit(64, 64).fill(P["metal"]); rng = np.random.default_rng(seed)
+    t.rim(0, 0, 64, 64, P["gold"], .75).fill(P["base"], 6, 6, 52, 52).edge(6, 6, 52, 52, False, .6, .45)
+    for y in range(12, 54, 8):
+        a = int(rng.integers(6, 30)); t.light(10, y, a, 1.5, .6)
+        if a < 24: t.light(14 + a, y, int(rng.integers(6, 38 - a)), 1.5, .35)
+    return t.both()
+
+
+def grate(P):
+    t = slab(64, 64, P, "metal", "gold", inset=1)
+    for x in range(8, 56, 10): t.fill(P["base"], x, 8, 5, 48).edge(x, 8, 5, 48, False, .6, .5)
+    return t
+
+
+def glowing(w, h, P, *boxes):  # a lamp: panes of light in ceramic
+    t = Lit(w, h).fill(P["field"]).edge(0, 0, w, h, True, .4, .25)
+    for b in boxes: t.rim(b[0] - .75, b[1] - .75, b[2] + 1.5, b[3] + 1.5, P["gold"], .75).light(*b)
+    return t.both()
+
+
+def dm3(P):
+    terrazzo, teal = basalt(P, None), basalt(P, "oak")
+    boards = ceramic(128, 128, P, ()); boards.a[:118 * U - 4, 16 * U:112 * U] = slats(96, 128, P).a[:118 * U - 4]; boards.edge(16, 0, 96, 117, False, .5, .4)
+    lit = ceramic(128, 128, P, (64,)); lit.a[14 * U:26 * U] = slats(128, 16, P, True).a[:12 * U]; lit.line(13.5, P["gold"], .5).line(26, P["gold"], .5).light(0, 6, 128, 2)
+    mark = ceramic(128, 128, P, ()); mark.a[:118 * U - 4, 16 * U:112 * U] = slats(96, 128, P).a[:118 * U - 4]; mark.light(60, 10, 2, 98).light(66, 10, 2, 98)
+    t = dict(tech05_1=boards, tech06_1=boards, tech06_2=mark.both(), tech07_1=ceramic(128, 128, P, (32, 64)), tech07_2=wing(ceramic(128, 128, P, ()), P, P["metal"], 40, 12, 48, 96, 0, False), tech05_2=wing(ceramic(128, 128, P, ()), P, P["oak"], 16, 16, 96, 90, 14, False),
+             tech03_1=wing(ceramic(128, 128, P, ()), P, P["field"] * .9, 24, 16, 80, 88, 14).both(), tech03_2=lit.both(), tech04_3=rail(16, 128, P), tech04_7=rail(16, 128, P), tech04_8=rail(16, 128, P), tech04_4=rail(16, 128, P), tech04_1=rail(128, 16, P), tech04_2=rail(128, 16, P), tech04_6=rail(128, 16, P), tech04_5=rail(128, 16, P, True),
+             tech01_6=slats(64, 64, P, True), tech01_5=slats(64, 64, P, True), tech01_2=slats(64, 64, P, True), tech01_1=slats(64, 64, P, True), tech01_7=slats(64, 64, P), tech02_7=rail(32, 128, P), tech02_6=rail(32, 128, P),
+             sfloor4_2=terrazzo, sfloor4_1=terrazzo, ecop1_6=teal, ecop1_4=slab(64, 64, P, "field", "gold", inset=1, t=.5), sfloor4_5=grate(P), sfloor4_8=grate(P), sfloor4_7=grate(P), plat_top1=grate(P), sfloor1_2=terrazzo, sfloor3_2=basalt(dict(P, floor=P["pale"]), None),
+             ground1_6=basalt(dict(P, floor=P["pale"]), "metal"), ground1_2=basalt(dict(P, floor=P["pale"]), None), ground1_7=basalt(dict(P, floor=P["pale"]), "metal"), emetal1_3=slab(64, 64, P, "metal", "gold", inset=1), plat_stem=Tex(16, 64).fill(P["metal"]), plat_side1=rail(64, 16, P), z_exit=slab(32, 32, P, "metal", "gold", inset=2, star=9), tele_top=slab(64, 64, P, "metal", "gold", inset=3, star=18),
+             sfloor4_4=glowing(64, 64, P, (5, 5, 24, 24), (35, 5, 24, 24), (5, 35, 24, 24), (35, 35, 24, 24)), tlight08=glowing(32, 128, P, (12, 8, 8, 112)), tlight07=glowing(32, 128, P, (13, 10, 6, 48), (13, 70, 6, 48)), tlight09=glowing(32, 128, P, (13, 10, 6, 48), (13, 70, 6, 48)), tlight02=glowing(64, 64, P, (6, 8, 52, 12)), tlight01=glowing(32, 32, P, (9, 9, 14, 14)), tlight03=glowing(32, 64, P, (10, 8, 12, 48)))
+    t.update({f"comp1_{i}": console(P, i) for i in range(1, 9)}, **{"*teleport": Tex(64, 64).fill(MAT("#undertow")), "*water1": Tex(64, 64).fill(MAT("#undertow"))})
+    return t
+
+
+MAPS = dict(dm3=(gallery, dm3), dm4=(pavilion, dm4), schloss=(castle, schloss), dm6=(jade, dm6), aerowalk=(palace, aerowalk), ztndm3=(south, ztndm3), e1m2=(keep, e1m2))
 
 
 def main():

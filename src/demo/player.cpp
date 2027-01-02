@@ -50,6 +50,8 @@ void DemoPlayer::listen() {
         prints_.push_back({level, t});
     };
     parser_ = std::make_unique<SvcParser>(ev);
+    parser_->announced.fte |= kFteCsqc;  // whoever recorded may have had them: what they carry is skipped
+    parser_->announced.mvd1 |= kMvdEzcsqc;
 }
 
 // Extensions MVDSV enables in demos that change nothing we decode: PEXT2_PRYDONCURSOR (client move only), VOICECHAT (skipped),

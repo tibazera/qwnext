@@ -62,6 +62,7 @@ public:
 private:
     std::ifstream f_;
     std::string err_;
+    size_t cmdSize_ = 0;  // of a dem_cmd in this file: 36, or 40 as unezQuake writes it; 0 until the first one
 };
 
 }  // namespace qw
