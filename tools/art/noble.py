@@ -1,8 +1,8 @@
 """The competitive walls: noble materials laid out by measure, one world per map.
 
-    python tools/art/noble.py MATERIALS DEST [MAP...]
+    python tools/art/noble.py MATERIALS[,MORE] DEST [MAP...]
 
-MATERIALS is the folder of Undertow's textures (stone, marble, gold, mosaic). DEST gets competitive/textures/MAP/NAME.png.
+MATERIALS are the folders of Undertow's textures (stone, marble, gold, mosaic) and of the materials made since (jade, lacquer). DEST gets competitive/textures/MAP/NAME.png.
 Everything is measured in units of the map (8 pixels each) and every course of stone is 16 high, so that walls that meet
 carry on each other's lines. Nothing here looks at Quake's pictures: the set is a design of its own.
 """
@@ -16,13 +16,13 @@ MAT = None
 
 
 class Mat:
-    def __init__(self, folder): self.folder, self.seen = Path(folder), {}
+    def __init__(self, folders): self.folders, self.seen = [Path(f) for f in folders.split(",")], {}
 
     def __call__(self, name, scale=1.0, tone=1.0, tint=(1, 1, 1), sat=1.0, plate=False, calm=1.0):
         """plate: one slab of a picture made of 2x2, without its joints, mirrored so that it goes on for ever. calm: how much of its veins stays."""
         key = (name, scale, tone, tint, sat, plate, calm)
         if key not in self.seen:
-            m = Image.open(self.folder / (name + ".png")).convert("RGB")
+            m = Image.open(next(f for f in (d / (name + ".png") for d in self.folders) if f.exists())).convert("RGB")
             m = m.resize((int(m.width * scale), int(m.height * scale)), Image.LANCZOS)
             a = np.asarray(m, np.float32)
             if plate:
@@ -125,6 +125,28 @@ class Tex:
         return self
 
 
+    def path(self, cells, x, y, unit, mat, thick=None):  # a line of gold through points of a grid, with its own small bevel
+        T = thick or unit
+        for (ax, ay), (bx, by) in zip(cells, cells[1:]):
+            self.fill(mat, x + min(ax, bx) * unit, y + min(ay, by) * unit, abs(bx - ax) * unit + T, abs(by - ay) * unit + T)
+        return self
+
+    def fret(self, y, ground, gold, pitch=16):  # the running key of Asian and Greek borders, 10 high
+        self.fill(ground, 0, y, self.w, 10)
+        for c in range(self.w // pitch):
+            self.path([(0, 7), (0, 0), (6, 0), (6, 5), (3, 5), (3, 3)], c * pitch + 1, y + 1, 1.0, gold, 1.0).path([(0, 7), (15, 7)], c * pitch, y + 1, 1.0, gold, 1.0)
+            self.path([(8, 7), (8, 0), (14, 0), (14, 5), (11, 5), (11, 3)], c * pitch + 1, y + 1, 1.0, gold, 1.0)
+        return self
+
+    def corners(self, x, y, w, h, gold, unit=.75):  # a small square spiral in each corner of a panel
+        key = [(0, 9), (0, 0), (9, 0)], [(2, 6), (2, 2), (6, 2), (6, 5), (4, 5), (4, 4)]
+        for fx in (0, 1):
+            for fy in (0, 1):
+                for k in key:
+                    self.path([((w / unit - 1 - a) if fx else a, (h / unit - 1 - b) if fy else b) for a, b in k], x, y, unit, gold)
+        return self
+
+
 # A world is its materials; a layout is how a texture uses them.
 def palace():
     k = .74  # lit by the map: paler than this burns out under its lamps
@@ -142,6 +164,10 @@ def keep():  # a castle by the water: pale grey stone, black marble, emerald, ro
     k = .74
     return dict(palace(), field=MAT("mb_cream", .5, k * 1.12, (1.05, .97, .80), 1.15, True, .5), rose=MAT("mb_cream", .5, k * .92, (1.14, .76, .60), 1.2, True, .5), base=MAT("mb_nero", 1, k * 1.2, (1, 1, 1), 1, False, .6), band=MAT("pl_tile", .5, k * .85, (.7, 1.15, .8), .85),
                 deep=MAT("mt_verd", 1, k * .95), floor=MAT("mb_cream", .5, k * .95, (1.02, .97, .86), 1, True, .7), dark=MAT("mb_green", 1, k * .85, (1, 1, 1), .9, True), red=MAT("mb_red", 1, k, (1, 1, 1), 1, True))
+
+
+def jade():  # for maps with little light, so all of it is pale: jade in black lacquer, basalt underfoot, a vermilion ceiling
+    return dict(palace(), field=MAT("jd_jade", 1, 1.08, (1, 1, .97), 1.1), base=MAT("jd_black", 1, 2), deep=MAT("jd_verm", 1, 1.25), floor=MAT("jd_basalt", 1, 1.9, (.96, 1, 1.04)), dark=MAT("jd_black", 1, 2), gold=MAT("mt_gold", 1, 1.1))
 
 
 def wall(w, h, P, band=True, base=True, seed=1, panel=None):
@@ -253,7 +279,33 @@ def e1m2(P):
     return t
 
 
-MAPS = dict(aerowalk=(palace, aerowalk), ztndm3=(south, ztndm3), e1m2=(keep, e1m2))
+def screen(w, h, P, at=(0, 0), frame=1.75):  # a panel of jade in a frame of lacquer
+    t = Tex(w, h).fill(P["base"]).edge(0, 0, w, h, True, .4, .5); f = frame
+    t.fill(P["field"], f, f, w - 2 * f, h - 2 * f, at).edge(f, f, w - 2 * f, h - 2 * f, False, .75, .45)
+    return t.rim(f, f, w - 2 * f, h - 2 * f, P["gold"], .5).corners(f + 1.5, f + 1.5, w - 2 * f - 3, h - 2 * f - 3, P["gold"])
+
+
+def lattice(P):  # a ceiling of red lacquer behind gold bars
+    t = Tex(64, 64).fill(P["deep"])
+    for a in (20, 42): t.fill(P["gold"], a, 0, 1.5, 64).fill(P["gold"], 0, a, 64, 1.5)
+    for a, b in ((20, 20), (42, 20), (20, 42), (42, 42)): t.fill(P["gold"], a - 2, b - 2, 5.5, 5.5).fill(P["deep"], a - .75, b - .75, 3, 3)
+    for b in ((0, 0, 64, 2.5), (0, 61.5, 64, 2.5), (0, 0, 2.5, 64), (61.5, 0, 2.5, 64)): t.fill(P["base"], *b)
+    return t.rim(2.5, 2.5, 59, 59, P["gold"], .75)
+
+
+def basalt(P, inlay="field"):  # slabs with brass lines and a square of jade where they meet
+    t = Tex(64, 64).fill(P["floor"])
+    for b in ((31.7, 0, .6, 64), (0, 31.7, 64, .6), (0, 0, .3, 64), (63.7, 0, .3, 64), (0, 0, 64, .3), (0, 63.7, 64, .3)): t.fill(P["gold"], *b)
+    if inlay: t.fill(P["gold"], 27.5, 27.5, 9, 9).fill(P[inlay], 28.25, 28.25, 7.5, 7.5).edge(28.25, 28.25, 7.5, 7.5, False, .4, .35)
+    return t
+
+
+def dm6(P):
+    return dict(city2_6=screen(64, 64, P), city2_7=basalt(P), wmet4_8=basalt(P, None), city4_2=basalt(P, "deep"), city2_8=lattice(P), cop1_1=slab(64, 64, P, "base", "gold", inset=1.25).corners(4, 4, 56, 56, P["gold"]),
+                metal4_4=Tex(64, 64).fill(P["field"]).fret(27, P["base"], P["gold"]).line(26, P["gold"]).line(37, P["gold"]), ground1_5=basalt(P, None), cop1_7=slab(64, 64, P, "base", "gold", inset=3, star=18), **{"*teleport": Tex(64, 64).fill(MAT("#undertow", 1, 1, (.8, 1.1, .75)))})
+
+
+MAPS = dict(dm6=(jade, dm6), aerowalk=(palace, aerowalk), ztndm3=(south, ztndm3), e1m2=(keep, e1m2))
 
 
 def main():
