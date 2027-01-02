@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::client::console::Console;
 use crate::client::script::core_script_defaults;
 
-pub const LAST_COLOR: i32 = 13;
+pub const LAST_COLOR: i32 = 34;
 pub const OWN_COLOR: i32 = 1 << 24;
 pub const PART_MARK: &str = "// QWNext, one part: ";
 pub const COLOR_KEYS: [&str; 6] = [
@@ -23,15 +23,15 @@ pub const COLOR_KEYS: [&str; 6] = [
 ];
 
 pub fn color_pair(top: i32, bottom: i32) -> i32 {
-    (top << 4) | bottom
+    (top << 8) | bottom
 }
 
 pub fn top_of(c: i32) -> i32 {
-    (c >> 4) & 0xf
+    (c >> 8) & 255
 }
 
 pub fn bottom_of(c: i32) -> i32 {
-    c & 0xf
+    c & 255
 }
 
 pub fn bob_size(v: &str) -> f32 {
@@ -58,15 +58,16 @@ pub fn bob_text(f: f32) -> String {
 }
 
 pub fn safe_skin_name(s: &str) -> String {
-    if s.is_empty()
-        || s.len() > 31
+    if s == "base"
+        || s.contains("..")
+        || s.len() > 32
         || !s
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
     {
         String::new()
     } else {
-        s.to_ascii_lowercase()
+        s.to_owned()
     }
 }
 
