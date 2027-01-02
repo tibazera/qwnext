@@ -9,3 +9,4 @@ pub mod pmove;
 pub mod textures;
 
 pub use picture::Picture;
+pub mod sky;

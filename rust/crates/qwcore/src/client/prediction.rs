@@ -124,7 +124,10 @@ pub fn pmove_cmd(u: &Usercmd, msec: f32) -> PmoveCmd {
 
 /// Whether the newest packet has this player's body (spectators have none).
 pub fn player_current(p: &Parser, slot: usize) -> bool {
-    let newest = newest_player_sequence(p);
+    current_at(p, slot, newest_player_sequence(p))
+}
+
+pub(super) fn current_at(p: &Parser, slot: usize, newest: i32) -> bool {
     let spectator = b"\\*spectator\\1";
     newest != 0
         && p.players.get(slot).is_some_and(|s| s.sequence == newest)

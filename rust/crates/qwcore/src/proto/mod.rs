@@ -126,6 +126,25 @@ impl Writer {
     }
 }
 
+pub(crate) fn readable(raw: &[u8]) -> String {
+    const LOW: &[u8] = b".____._______>..[]0123456789.<=>";
+    raw.iter()
+        .filter_map(|&c| {
+            if c == 10 || c == 13 {
+                return None;
+            }
+            let c = c & 127;
+            if c < 32 {
+                Some(char::from(LOW[usize::from(c)]))
+            } else if c < 127 {
+                Some(char::from(c))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
 pub fn plain_name(mut s: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(s.len());
     let empty = s.is_empty();

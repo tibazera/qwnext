@@ -34,7 +34,9 @@ pub fn art_folders(art: i32) -> [&'static str; 3] {
 
 /// Returns whether a texture name is a sky surface (`sky...`, case-insensitive).
 pub fn is_sky(name: &str) -> bool {
-    name.len() >= 3 && name[..3].eq_ignore_ascii_case("sky")
+    name.as_bytes()
+        .get(..3)
+        .is_some_and(|s| s.eq_ignore_ascii_case(b"sky"))
 }
 
 /// Halves a picture's dimensions by averaging 2x2 texel blocks.

@@ -215,3 +215,94 @@ pub fn temporary(r: &mut Reader<'_>, ext: Extensions) -> Result<Temporary, Proto
     r.take(extra)?;
     Ok(Temporary::Ignored(kind))
 }
+
+#[derive(Debug, Clone, Copy)]
+pub struct Beam {
+    pub entity: i32,
+    pub kind: u8,
+    pub start: [f32; 3],
+    pub end: [f32; 3],
+    pub end_time: f64,
+}
+impl Default for Beam {
+    fn default() -> Self {
+        Self {
+            entity: 0,
+            kind: 0,
+            start: [0.; 3],
+            end: [0.; 3],
+            end_time: -1.,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct TempEvent {
+    pub kind: u8,
+    pub count: u8,
+    pub pos: [f32; 3],
+    pub time: f64,
+}
+impl TempEvent {
+    pub fn as_explosion(mut self, kind: i32) -> Option<Self> {
+        if self.kind == 3 {
+            self.kind = match kind {
+                1 | 10 => return None,
+                2 => 11,
+                3 => 13,
+                4 => {
+                    self.count = 32;
+                    12
+                }
+                5 => {
+                    self.count = 14;
+                    2
+                }
+                6 => 4,
+                _ => 3,
+            };
+        }
+        Some(self)
+    }
+}
+
+impl super::svc::Parser {
+    pub fn add_beam(&mut self, b: Beam) {
+        let slot = self
+            .beams
+            .iter()
+            .position(|o| o.entity == b.entity && o.end_time >= 0.)
+            .or_else(|| self.beams.iter().position(|o| o.end_time < self.now));
+        if let Some(i) = slot {
+            self.beams[i] = b;
+        }
+    }
+
+    pub fn add_effect(&mut self, e: TempEvent) {
+        if self.temp_events.len() == 256 {
+            self.temp_events.pop_front();
+        }
+        self.temp_events.push_back(e);
+        self.temp_event_count = self.temp_event_count.wrapping_add(1);
+        if e.kind == 3
+            && let Some(x) = self
+                .explosions
+                .iter_mut()
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+        {
+            *x = (e.pos, e.time);
+        }
+    }
+
+    pub(crate) fn fresh_events(&self, seen: &mut u64) -> impl Iterator<Item = TempEvent> + '_ {
+        let n = self
+            .temp_event_count
+            .checked_sub(*seen)
+            .unwrap_or(self.temp_event_count);
+        *seen = self.temp_event_count;
+        self.temp_events
+            .iter()
+            .skip(self.temp_events.len().saturating_sub(n.min(256) as usize))
+            .copied()
+    }
+}

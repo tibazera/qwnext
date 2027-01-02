@@ -163,6 +163,11 @@ pub struct TeamInfo {
     pub nick: Vec<u8>,
 }
 pub struct Parser {
+    pub beams: [effects::Beam; 32],
+    pub muzzle_flash: [f64; MAX_CLIENTS],
+    pub explosions: [([f32; 3], f64); 16],
+    pub temp_events: std::collections::VecDeque<effects::TempEvent>,
+    pub temp_event_count: u64,
     pub team_info: [Option<TeamInfo>; MAX_CLIENTS],
     pub stats_of: Option<usize>,
     pub watched: Option<usize>,
@@ -209,6 +214,11 @@ pub struct Parser {
 impl Default for Parser {
     fn default() -> Self {
         Self {
+            beams: [effects::Beam::default(); 32],
+            muzzle_flash: [-1.; MAX_CLIENTS],
+            explosions: [([0.; 3], -1.); 16],
+            temp_events: Default::default(),
+            temp_event_count: 0,
             team_info: std::array::from_fn(|_| None),
             stats_of: None,
             watched: None,
@@ -358,6 +368,31 @@ impl Parser {
                 } if game.exploded(*position) => return,
                 _ => {}
             }
+        }
+        match value {
+            Temporary::Particle {
+                kind,
+                count,
+                position,
+            } => self.add_effect(effects::TempEvent {
+                kind,
+                count,
+                pos: position,
+                time: self.now,
+            }),
+            Temporary::Beam {
+                entity,
+                kind,
+                start,
+                end,
+            } => self.add_beam(effects::Beam {
+                entity,
+                kind,
+                start,
+                end,
+                end_time: self.now + 0.2,
+            }),
+            Temporary::Ignored(_) => {}
         }
         emit(Event::Temporary(value));
     }
@@ -683,6 +718,10 @@ impl Parser {
                     self.paused = false;
                     self.baselines.fill(Entity::default());
                     self.statics.clear();
+                    self.beams.fill(effects::Beam::default());
+                    self.muzzle_flash.fill(-1.);
+                    self.explosions.fill(([0.; 3], -1.));
+                    self.temp_events.clear();
                     self.replacement = super::replacement::Frames::default();
                     self.frames = std::array::from_fn(|_| Frame {
                         delta_sequence: -1,
@@ -736,10 +775,13 @@ impl Parser {
                         emit(Event::Kick(op == 35));
                     }
                 }
-                39 => emit(Event::MuzzleFlash(effects::entity_ref(
-                    r,
-                    self.extensions(),
-                )?)),
+                39 => {
+                    let n = effects::entity_ref(r, self.extensions())?;
+                    if (1..=MAX_CLIENTS as i32).contains(&n) {
+                        self.muzzle_flash[n as usize - 1] = self.now;
+                    }
+                    emit(Event::MuzzleFlash(n));
+                }
                 op @ (74 | 75) => {
                     effects::position(r, self.extensions())?;
                     r.take(if op == 74 { 4 } else { 6 })?;

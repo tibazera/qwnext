@@ -227,6 +227,8 @@ add_executable(qwnext-motion-reference EXCLUDE_FROM_ALL tools/compat/motion.cpp)
 target_link_libraries(qwnext-motion-reference PRIVATE qwcore)
 add_executable(qwnext-input-reference EXCLUDE_FROM_ALL tools/compat/input.cpp)
 target_link_libraries(qwnext-input-reference PRIVATE qwcore)
+add_executable(qwnext-scene-reference EXCLUDE_FROM_ALL tools/compat/scene.cpp)
+target_link_libraries(qwnext-scene-reference PRIVATE qwcore)
 add_executable(qwnext-vm-reference EXCLUDE_FROM_ALL tools/compat/vm.cpp)
 target_link_libraries(qwnext-vm-reference PRIVATE qwcore)
 if(NOT WIN32)  # the unit tests cover the POSIX download code

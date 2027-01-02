@@ -12,6 +12,7 @@ use crate::{
         Reader,
         info::pairs,
         protocol::SUPPORTED,
+        readable,
         svc::{Event, Parser},
     },
 };
@@ -84,24 +85,6 @@ pub struct DemoPlayer {
     filling: bool,
     qtv_match: bool,
     length: Option<f64>,
-}
-fn readable(raw: &[u8]) -> String {
-    const LOW: &[u8] = b".____._______>..[]0123456789.<=>";
-    raw.iter()
-        .filter_map(|&c| {
-            if c == 10 || c == 13 {
-                return None;
-            }
-            let c = c & 127;
-            if c < 32 {
-                Some(char::from(LOW[usize::from(c)]))
-            } else if c < 127 {
-                Some(char::from(c))
-            } else {
-                None
-            }
-        })
-        .collect()
 }
 fn print_line(level: u8, mut bytes: &[u8]) -> String {
     if level == 3 {
