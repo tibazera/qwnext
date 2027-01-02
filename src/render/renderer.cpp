@@ -580,6 +580,10 @@ public:
         si.magFilter = si.minFilter = VK_FILTER_LINEAR;
         VK(vkCreateSampler(dev_, &si, nullptr, &uiSampler_));
         cleanup_.push_back([this] { vkDestroySampler(dev_, uiSampler_, nullptr); });
+        auto tiles = si;  // those that repeat, as the ground of a menu
+        tiles.addressModeU = tiles.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        VK(vkCreateSampler(dev_, &tiles, nullptr, &uiTiles_));
+        cleanup_.push_back([this] { vkDestroySampler(dev_, uiTiles_, nullptr); });
         const uint8_t white[4] = {255, 255, 255, 255};
         std::string terr;
         if (createOverlayTexture(white, 1, 1, terr) != 0) throw VkError("white overlay texture: " + terr);
@@ -1049,14 +1053,14 @@ public:
     }
 
 
-    int createOverlayTexture(const uint8_t* rgba, uint32_t w, uint32_t h, std::string& err) override {
+    int createOverlayTexture(const uint8_t* rgba, uint32_t w, uint32_t h, std::string& err, bool tiles = false) override {
         try {
             if (!w || !h || w > 8192 || h > 8192) throw VkError("bad overlay texture size");
             UiTexture t;
             t.img = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
             try {
                 upload(t.img, rgba, size_t(w) * h * 4);
-                return keepOverlay(t);
+                return keepOverlay(t, tiles);
             } catch (...) {
                 idle();  // its copy may be under way: freeing the image under the GPU lost the device
                 destroy(t.img);
@@ -1083,7 +1087,7 @@ public:
         }
     }
     struct UiTexture { Image img; VkDescriptorSet set = VK_NULL_HANDLE; };
-    int keepOverlay(UiTexture& t) {  // its set, and the first free place
+    int keepOverlay(UiTexture& t, bool tiles = false) {  // its set, and the first free place
         size_t slot = 0;
         while (slot < uiTextures_.size() && uiTextures_[slot].img.img) slot++;
         if (slot == uiTextures_.size()) uiTextures_.reserve(slot + 1);
@@ -1092,7 +1096,7 @@ public:
         ai.descriptorSetCount = 1;
         ai.pSetLayouts = &setLayout_;
         VK(vkAllocateDescriptorSets(dev_, &ai, &t.set));
-        VkDescriptorImageInfo ii{uiSampler_, t.img.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkDescriptorImageInfo ii{tiles ? uiTiles_ : uiSampler_, t.img.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         wr.dstSet = t.set;
         wr.descriptorCount = 1;
@@ -3547,7 +3551,7 @@ private:
     // Overlay.
     VkPipeline uiPipeline_ = VK_NULL_HANDLE;
     VkDescriptorPool uiPool_ = VK_NULL_HANDLE;
-    VkSampler uiSampler_ = VK_NULL_HANDLE;
+    VkSampler uiSampler_ = VK_NULL_HANDLE, uiTiles_ = VK_NULL_HANDLE;
     std::vector<UiTexture> uiTextures_;  // index = handle; img.img null = free slot
     Buffer uiVerts_, uiIdx_;
     Buffer partVerts_;                       // particle quads, rewritten every frame

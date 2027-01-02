@@ -12,7 +12,7 @@
 <link type="text/template" href="../../rml/cast.rml"/>
 <link type="text/template" href="../../rml/league.rml"/>
 <style>
-/* Menu of the "industrial" theme: iron plates: the navigation is a heavy bar at the bottom, the logo stands over the middle, steel.
+/* Menu of the "industrial" theme: the panel of a machine: bolted steel plates, stencil letters, a rail of keys down the left with a strip of yellow and black.
    Written by tools/menu_themes.py from the League one: change it there. */
 @keyframes from-left { from { transform: translateX(-60dp); opacity: 0.2; } to { transform: translateX(0dp); opacity: 1; } }
 @keyframes from-right { from { transform: translateX(60dp); opacity: 0.2; } to { transform: translateX(0dp); opacity: 1; } }
@@ -20,13 +20,13 @@
 @keyframes appear { from { opacity: 0; } to { opacity: 1; } }
 #page div.in { animation: 0.14s cubic-out appear; }
 #page div.in .sv-main { animation: 0.24s cubic-out rise; }
-body { background-color: #08090a80; color: #ededee; font-size: 15dp; }
+body { background-color: #09090980; color: #ededee; font-size: 15dp; }
 .layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
 #glow { bottom: auto; height: 190dp; decorator: radial-gradient(ellipse at 50% 0%, #0070f070 0%, #0070f028 18%, #0070f000 34%); }
-#floor { decorator: linear-gradient(to bottom, #08090a00 0%, #08090a00 62%, #060607c0 100%); }
+#floor { decorator: linear-gradient(to bottom, #09090900 0%, #09090900 62%, #060707c0 100%); }
 
 /* The bar at the top */
-#top { position: absolute; left: 0; right: 0; top: 0; height: 64dp; background-color: #08090bf4; }
+#top { position: absolute; left: 0; right: 0; top: 0; height: 64dp; background-color: #090a0af4; }
 #brand { position: absolute; left: 28dp; top: 3dp; width: 150dp; height: 58dp; decorator: image(../../logo.png contain); }
 #brand.model { decorator: image(../../logo-next.png contain); }
 nav { position: absolute; left: 0; right: 0; top: 0; height: 80dp; display: flex; }
@@ -34,12 +34,12 @@ nav { position: absolute; left: 0; right: 0; top: 0; height: 80dp; display: flex
 .nl { justify-content: flex-end; }
 .nr gap { display: block; flex: 1; }
 tab { display: block; flex: 0 0 auto; padding: 0 22dp; height: 62dp; line-height: 64dp; white-space: nowrap; cursor: pointer;
-      font-family: "Saira Condensed"; font-weight: bold; font-size: 19dp; letter-spacing: 1.5dp; text-transform: uppercase;
+      font-family: "Saira Stencil One"; font-weight: bold; font-size: 16dp; letter-spacing: 1.5dp; text-transform: uppercase;
       color: #babac2; border-bottom: 2dp #0070f000; transition: color background-color 0.12s linear-in-out; }
-tab:hover { color: #ffffff; background-color: #1d2024; }
+tab:hover { color: #ffffff; background-color: #272a2b; }
 tab.active { color: #ffffff; border-bottom-color: #0070f0; background-color: #092340; }
 tab.play { flex: 0 0 auto; width: 256dp; padding: 0; margin: 0 24dp; height: 78dp; line-height: 74dp; text-align: center;
-           font-weight: 900; font-size: 38dp; letter-spacing: 2dp; color: #fffffe; border: 1dp #72aaff80; border-top-width: 0;
+           font-weight: bold; font-size: 32dp; letter-spacing: 2dp; color: #fffffe; border: 1dp #72aaff80; border-top-width: 0;
            border-radius: 0 0 4dp 4dp; background-color: #1158a9; decorator: linear-gradient(to bottom, #0c3666 0%, #114f96 45%, #0070f8 100%);
            transition: transform 0.12s cubic-out; transform-origin: 50% 0%; }
 tab.play:hover { background-color: #0070f0; decorator: linear-gradient(to bottom, #0e4789 0%, #1763bc 45%, #197dff 100%); transform: scale(1.04); }
@@ -48,37 +48,37 @@ tab.danger { margin-right: 20dp; color: #858590; }
 tab.danger:hover { color: #ff3050; }
 
 #page { position: absolute; left: 40dp; right: 40dp; top: 100dp; bottom: 48dp; }
-.ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 34dp; background-color: #08090be0; }
+.ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 34dp; background-color: #090a0ae0; }
 #keys { position: absolute; left: 40dp; top: 9dp; color: #858590; font-size: 11dp; letter-spacing: 1.5dp; text-transform: uppercase; }
-#keys b { color: #ededee; font-family: JetBrainsMono; font-size: 11dp; padding: 1dp 6dp; margin: 0 6dp 0 14dp; background-color: #1d2024; border: 1dp #383f47; border-radius: 4dp; }
+#keys b { color: #ededee; font-family: JetBrainsMono; font-size: 11dp; padding: 1dp 6dp; margin: 0 6dp 0 14dp; background-color: #272a2b; border: 1dp #45494c; border-radius: 4dp; }
 .accent { color: #0070f0; }
 
 /* The pieces every page is made of */
 button { display: block; padding: 8dp 12dp; text-align: center; color: #ededee; cursor: pointer;
-         font-family: "Saira Condensed"; font-weight: bold; font-size: 17dp; letter-spacing: 1.5dp; text-transform: uppercase;
-         background-color: #1d2024; border: 1dp #292e34; border-radius: 6dp; transition: background-color border-color 0.12s linear-in-out; }
-button:hover { background-color: #262b30; border-color: #383f47; }
+         font-family: "Saira Stencil One"; font-weight: bold; font-size: 14dp; letter-spacing: 1.5dp; text-transform: uppercase;
+         background-color: #272a2b; border: 1dp #35383a; border-radius: 6dp; transition: background-color border-color 0.12s linear-in-out; }
+button:hover { background-color: #313437; border-color: #45494c; }
 button.primary, button.toggle.on { background-color: #0070f0; color: #fffffe; border-color: #147fff; }
 button.primary:hover, button.toggle.on:hover { background-color: #147fff; }
 /* What starts something is lit like PLAY, and grows a little under the mouse */
 button.primary { border-color: #72aaff80; decorator: linear-gradient(to bottom, #114f96 0%, #0070f8 100%); transition: transform 0.12s cubic-out; }
 button.primary:hover { border-color: #a9cbff; decorator: linear-gradient(to bottom, #1763bc 0%, #197dff 100%); transform: scale(1.03); }
-chip { display: inline-block; padding: 5dp 12dp; margin-right: 6dp; cursor: pointer; color: #babac2; background-color: #14171a;
-       border: 1dp #292e34; border-radius: 6dp; font-family: "Saira Condensed"; font-weight: bold; font-size: 15dp; letter-spacing: 1dp; text-transform: uppercase; }
-chip:hover { color: #ffffff; border-color: #383f47; }
+chip { display: inline-block; padding: 5dp 12dp; margin-right: 6dp; cursor: pointer; color: #babac2; background-color: #1e2022;
+       border: 1dp #35383a; border-radius: 6dp; font-family: "Saira Stencil One"; font-weight: bold; font-size: 15dp; letter-spacing: 1dp; text-transform: uppercase; }
+chip:hover { color: #ffffff; border-color: #45494c; }
 chip.on { background-color: #0070f026; color: #ffffff; border-color: #0070f0; }
-card { display: block; position: relative; padding: 7dp 10dp; margin-bottom: 6dp; cursor: pointer; background-color: #14171a; border: 1dp #292e34; border-radius: 10dp; }
-card:hover { border-color: #383f47; }
-button.primary { font-weight: 900; }
+card { display: block; position: relative; padding: 7dp 10dp; margin-bottom: 6dp; cursor: pointer; background-color: #1e2022; border: 1dp #35383a; border-radius: 10dp; }
+card:hover { border-color: #45494c; }
+button.primary { font-weight: bold; }
 scrollbarvertical { width: 6dp; }
-scrollbarvertical slidertrack { background-color: #14171a; }
-scrollbarvertical sliderbar { background-color: #383f47; border-radius: 3dp; }
+scrollbarvertical slidertrack { background-color: #1e2022; }
+scrollbarvertical sliderbar { background-color: #45494c; border-radius: 3dp; }
 scrollbarvertical sliderbar:hover { background-color: #0070f0; }
 
 /* Servers, Demos, Speed Jump, Broadcast (rml/servers.rml and the pages that share rcss/servers.rcss) */
 #svpage, #cfgpage, #dmpage, #jppage, #ctpage, #lgpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #page .pg-about { margin: 0 0 12dp 2dp; font-size: 15dp; color: #babac2; }
-#page #sv-search, #page #field { background-color: #1f2328; border: 1dp #292e34; border-radius: 4dp; color: #ededee; }
+#page #sv-search, #page #field { background-color: #2a2d2f; border: 1dp #35383a; border-radius: 4dp; color: #ededee; }
 #page .sv-find { color: #858590; font-size: 11dp; letter-spacing: 2dp; text-transform: uppercase; }
 #page .sv-hint { color: #7e7e8a; }
 #page .sv-tools button { border-radius: 4dp; }
@@ -86,12 +86,12 @@ scrollbarvertical sliderbar:hover { background-color: #0070f0; }
 #page .sv-filters chip { border-radius: 4dp; height: 30dp; line-height: 30dp; margin-right: 6dp; }
 #page .sv-filters chip.on { background-color: #0070f026; color: #ffffff; border-color: #0070f0; }
 #page .sv-count { color: #858590; font-family: JetBrainsMono; font-size: 12dp; }
-#page .sv-list { background-color: #101215ec; border: 1dp #292e34; border-radius: 4dp; overflow: hidden; }
-#page .sv-head { background-color: #1d2024; color: #858590; font-size: 11dp; letter-spacing: 1.5dp; text-transform: uppercase; border-bottom: 1dp #292e34; }
+#page .sv-list { background-color: #1a1c1dec; border: 1dp #35383a; border-radius: 4dp; overflow: hidden; }
+#page .sv-head { background-color: #272a2b; color: #858590; font-size: 11dp; letter-spacing: 1.5dp; text-transform: uppercase; border-bottom: 1dp #35383a; }
 #page col1:hover { color: #ffffff; }
 #page col1.by { color: #147fff; }
-#page #sv card { color: #babac2; border-radius: 0; border-width: 0; background-color: #14171a00; }
-#page #sv card:hover { background-color: #1d2024; }
+#page #sv card { color: #babac2; border-radius: 0; border-width: 0; background-color: #1e202200; }
+#page #sv card:hover { background-color: #272a2b; }
 #page #sv card .c-map { color: #ededee; }
 #page #sv card.busy { color: #ffffff; }
 #page #sv card.sel { background-color: #0070f024; color: #ffffff; }
@@ -99,26 +99,26 @@ scrollbarvertical sliderbar:hover { background-color: #0070f0; }
 #page #sv card.live .c-state { color: #34d977; }
 #page #sv card.fav .c-name { color: #f5b400; }
 #page #sv card .c-ping, #page #sv card .c-num, #page #sv card .c-watch, #page .p-num, #page .d-date, #page .jp-time, #page .jp-gap, #page .jp-place { font-family: JetBrainsMono; font-size: 13dp; }
-#page #sv card.tile { background-color: #1f2328; border: 1dp #292e34; border-radius: 4dp; }
-#page #sv card.tile:hover { background-color: #1d2024; border-color: #383f47; }
-#page #sv card.tile.sel, #page #sv card.tile.sel:hover { border-color: #0070f0; background-color: #1d2024; }
-#page tag { border-radius: 4dp; background-color: #08090ad0; font-family: "Saira Condensed"; font-weight: bold; font-size: 14dp; letter-spacing: 1dp; text-transform: uppercase; }
-#page tag.mode { background-color: #08090ad0; color: #c79bff; border: 1dp #b06bff; height: 20dp; line-height: 20dp; }
+#page #sv card.tile { background-color: #2a2d2f; border: 1dp #35383a; border-radius: 4dp; }
+#page #sv card.tile:hover { background-color: #272a2b; border-color: #45494c; }
+#page #sv card.tile.sel, #page #sv card.tile.sel:hover { border-color: #0070f0; background-color: #272a2b; }
+#page tag { border-radius: 4dp; background-color: #090909d0; font-family: "Saira Stencil One"; font-weight: bold; font-size: 14dp; letter-spacing: 1dp; text-transform: uppercase; }
+#page tag.mode { background-color: #090909d0; color: #c79bff; border: 1dp #b06bff; height: 20dp; line-height: 20dp; }
 #page tag.live { background-color: #ff3050; color: #ffffff; }
 #page tag.star { color: #f5b400; }
 #page tag.ping { font-family: JetBrainsMono; font-size: 12dp; letter-spacing: 0; }
-#page mapname, #page .sv-title, #page .sv-map { font-family: "Saira Condensed"; font-weight: 900; text-transform: uppercase; letter-spacing: 1dp; }
-#page mapname { font-size: 30dp; }
+#page mapname, #page .sv-title, #page .sv-map { font-family: "Saira Stencil One"; font-weight: bold; text-transform: uppercase; letter-spacing: 1dp; }
+#page mapname { font-size: 25dp; }
 #page go button { width: auto; min-width: 44dp; white-space: nowrap; font-size: 13dp; letter-spacing: 0.5dp; }  /* three of them (Play, Watch, QTV) must leave room for the map's name */
 #page card.tile:hover mapname, #page card.tile.sel mapname { right: 190dp; }
 #page host { color: #ededee; }
 #page facts { color: #858590; }
-#page bar { background-color: #292e34; }
+#page bar { background-color: #35383a; }
 #page full { background-color: #0070f0; }
-#page .sv-side { background-color: #101215ec; border: 1dp #292e34; border-radius: 4dp; }
+#page .sv-side { background-color: #1a1c1dec; border: 1dp #35383a; border-radius: 4dp; }
 #page .sv-addr { color: #858590; font-family: JetBrainsMono; font-size: 12dp; }
 #page .sv-sec { margin: 18dp 0 8dp; padding: 0 0 0 10dp; height: 16dp; line-height: 16dp; border-bottom-width: 0; border-left: 3dp #0070f0;
-                font-family: "Saira Condensed"; font-weight: bold; font-size: 16dp; letter-spacing: 2.5dp; text-transform: uppercase; color: #ededee; }
+                font-family: "Saira Stencil One"; font-weight: bold; font-size: 13dp; letter-spacing: 2.5dp; text-transform: uppercase; color: #ededee; }
 #page .sv-none, #page .sv-text { color: #858590; }
 #page .sv-list .sv-none { padding: 14dp 16dp; }
 icon.i-down { decorator: image(i-down contain); }
@@ -126,130 +126,140 @@ icon.i-down { decorator: image(i-down contain); }
 #page .sv-keys { color: #858590; font-size: 11dp; letter-spacing: 1dp; text-transform: uppercase; }
 #page .sv-keys b { color: #ededee; }
 #page #sv .sv-alert { background-color: #ff305024; border: 1dp #ff3050; border-radius: 4dp; color: #ffd3d9; line-height: 32dp; }
-#page .hm-title { font-family: "Saira Condensed"; font-weight: bold; font-size: 17dp; letter-spacing: 2dp; text-transform: uppercase; }
+#page .hm-title { font-family: "Saira Stencil One"; font-weight: bold; font-size: 14dp; letter-spacing: 2dp; text-transform: uppercase; }
 #page .sv-shot { border-radius: 4dp; }
 /* The camera panel and the timeline of a demo (rcss/watch.rcss) */
-#page wtbtn { border-radius: 4dp; background-color: #1f2328; border: 1dp #333a41; color: #babac2; line-height: 32dp; }
-#page wtbtn:hover { background-color: #262b30; color: #ffffff; }
+#page wtbtn { border-radius: 4dp; background-color: #2a2d2f; border: 1dp #404346; color: #babac2; line-height: 32dp; }
+#page wtbtn:hover { background-color: #313437; color: #ffffff; }
 #page wtbtn.on, #page wtrow.on { background-color: #0070f0; color: #fffffe; border-color: #147fff; }
 #page wtseg.past i { background-color: #0070f0; }
 /* Settings (rml/settings.rml) */
-#page .cfg-nav { background-color: #101215ec; border: 1dp #292e34; border-radius: 4dp; padding: 6dp 0; }
+#page .cfg-nav { background-color: #1a1c1dec; border: 1dp #35383a; border-radius: 4dp; padding: 6dp 0; }
 #page navhead { padding: 14dp 18dp 4dp; font-size: 11dp; font-weight: normal; letter-spacing: 2.5dp; text-transform: uppercase; color: #858590; }
 #page sec { margin: 0 8dp; padding: 0 10dp 0 7dp; border-radius: 4dp; border-left: 3dp #0070f000; color: #babac2;
-            font-family: "Saira Condensed"; font-weight: bold; font-size: 18dp; letter-spacing: 1dp; text-transform: uppercase; }
-#page sec:hover { background-color: #1d2024; color: #ffffff; }
-#page sec.on { background-color: #1d2024; color: #ffffff; border-left-color: #0070f0; }
+            font-family: "Saira Stencil One"; font-weight: bold; font-size: 15dp; letter-spacing: 1dp; text-transform: uppercase; }
+#page sec:hover { background-color: #272a2b; color: #ffffff; }
+#page sec.on { background-color: #272a2b; color: #ffffff; border-left-color: #0070f0; }
 #page sec.on icon { image-color: #0070f0; }
-#page #cfg #opts { background-color: #101215ec; border: 1dp #292e34; border-radius: 4dp; }
+#page #cfg #opts { background-color: #1a1c1dec; border: 1dp #35383a; border-radius: 4dp; }
 #page .cfg-about { color: #858590; }
 #page .cfg-head { margin: 22dp 20dp 8dp; padding: 0 0 0 10dp; height: 18dp; line-height: 18dp; border-bottom-width: 0; border-left: 3dp #0070f0;
-                  font-family: "Saira Condensed"; font-weight: bold; font-size: 19dp; letter-spacing: 2.5dp; text-transform: uppercase; }
-#page .cfg-row { border-bottom: 1dp #292e34; }
-#page .cfg-row:hover { background-color: #1d202480; }
+                  font-family: "Saira Stencil One"; font-weight: bold; font-size: 16dp; letter-spacing: 2.5dp; text-transform: uppercase; }
+#page .cfg-row { border-bottom: 1dp #35383a; }
+#page .cfg-row:hover { background-color: #272a2b80; }
 #page .cfg-row.sel { background-color: #0070f01c; }
 #page .cfg-label { color: #ededee; }
 #page .cfg-hint { color: #858590; }
 #page .cfg-cmd { color: #7e7e8a; font-family: JetBrainsMono; font-size: 12dp; }
 #page .cfg-value { font-family: JetBrainsMono; font-size: 14dp; }
-#page #cfg .cfg-ctl button { border: 1dp #292e34; border-radius: 4dp; background-color: #1d2024; font-family: "Saira Condensed"; font-weight: bold; font-size: 16dp; letter-spacing: 1dp; }
-#page #cfg .cfg-ctl button:hover { border-color: #383f47; background-color: #262b30; }
-#page #cfg .cfg-ctl button.cfg-edit { background-color: #08090a; }
-#page #cfg .cfg-ctl chip { border: 1dp #292e34; border-radius: 4dp; background-color: #1d2024; color: #babac2; font-size: 16dp; }
-#page #cfg .cfg-ctl chip:hover { border-color: #383f47; color: #ffffff; }
+#page #cfg .cfg-ctl button { border: 1dp #35383a; border-radius: 4dp; background-color: #272a2b; font-family: "Saira Stencil One"; font-weight: bold; font-size: 13dp; letter-spacing: 1dp; }
+#page #cfg .cfg-ctl button:hover { border-color: #45494c; background-color: #313437; }
+#page #cfg .cfg-ctl button.cfg-edit { background-color: #090909; }
+#page #cfg .cfg-ctl chip { border: 1dp #35383a; border-radius: 4dp; background-color: #272a2b; color: #babac2; font-size: 13dp; }
+#page #cfg .cfg-ctl chip:hover { border-color: #45494c; color: #ffffff; }
 #page #cfg button.toggle.on, #page #cfg .cfg-ctl chip.on { background-color: #0070f0; color: #fffffe; border-color: #147fff; decorator: none; }
-#page #cfg .cfg-ctl chip.locked { color: #55606d; }
-#page seg { border-radius: 2dp; background-color: #262b30; }
+#page #cfg .cfg-ctl chip.locked { color: #656b6f; }
+#page seg { border-radius: 2dp; background-color: #313437; }
 #page seg.on { background-color: #0070f0; }
 #page seg:hover { background-color: #147fff; }
 #page seg.none.on { background-color: #858590; }
 #page swatch { border-radius: 4dp; }
-#page #cfg .cfg-ctl glyphs { border: 1dp #292e34; border-radius: 4dp; background-color: #1d2024; }
-#page #cfg .cfg-ctl glyphs:hover { border-color: #383f47; }
+#page #cfg .cfg-ctl glyphs { border: 1dp #35383a; border-radius: 4dp; background-color: #272a2b; }
+#page #cfg .cfg-ctl glyphs:hover { border-color: #45494c; }
 #page #cfg .cfg-ctl glyphs.on { border-color: #0070f0; }
 #page #unsaved { background-color: #f5b4001a; border: 1dp #f5b40060; border-left: 3dp #f5b400; border-radius: 4dp; }
 #page #unsaved span { color: #f7d98a; }
-#page .cf-row { border-radius: 4dp; background-color: #1d2024; border-left: 3dp #383f47; }
-#page .cf-row:hover { background-color: #262b30; }
+#page .cf-row { border-radius: 4dp; background-color: #272a2b; border-left: 3dp #45494c; }
+#page .cf-row:hover { background-color: #313437; }
 #page .cf-row.on { border-left-color: #34d977; background-color: #34d9771c; }
 #page .cf-used { color: #34d977; }
-#page .cf-field { background-color: #08090a; border: 1dp #383f47; border-radius: 4dp; }
+#page .cf-field { background-color: #090909; border: 1dp #45494c; border-radius: 4dp; }
 #page #cfg #cfgs button { border-radius: 4dp; }
 #page #cfg #cfgs button.cf-main { background-color: #0070f0; color: #fffffe; border-color: #147fff; }
-#page #cfgs { border-bottom-color: #292e34; }
+#page #cfgs { border-bottom-color: #35383a; }
 /* The box of an update or of the art download (rml/update.rml) */
 #up-version { right: 40dp; bottom: 9dp; font-family: JetBrainsMono; font-size: 11dp; color: #858590; }
-#art-box, #up-box { background-color: #1f2328; border: 1dp #383f47; border-radius: 4dp; }
-.up-title { font-family: "Saira Condensed"; font-weight: 900; letter-spacing: 1.5dp; text-transform: uppercase; }
+#art-box, #up-box { background-color: #2a2d2f; border: 1dp #45494c; border-radius: 4dp; }
+.up-title { font-family: "Saira Stencil One"; font-weight: bold; letter-spacing: 1.5dp; text-transform: uppercase; }
 .up-text { color: #babac2; }
-.up-bar { background-color: #292e34; }
+.up-bar { background-color: #35383a; }
 .up-done { decorator: horizontal-gradient(#1158a9 #147fff); }
 .up-say b { color: #147fff; }
-#art-box button, #up-box button { background-color: #1d2024; border-radius: 4dp; }
-#art-box button:hover, #up-box button:hover { background-color: #262b30; }
+#art-box button, #up-box button { background-color: #272a2b; border-radius: 4dp; }
+#art-box button:hover, #up-box button:hover { background-color: #313437; }
 #art-box button.primary, #up-box button.primary { background-color: #0070f0; color: #fffffe; }
 #art-box button.primary:hover, #up-box button.primary:hover { background-color: #147fff; }
 
 @media (max-width: 1500dp) {
-  tab { padding: 0 14dp; font-size: 17dp; }
-  tab.play { width: 190dp; margin: 0 16dp; font-size: 28dp; }
+  tab { padding: 0 14dp; font-size: 14dp; }
+  tab.play { width: 190dp; margin: 0 16dp; font-size: 24dp; }
   #page { left: 24dp; right: 24dp; }
   #keys { left: 24dp; }
 }
 @media (max-width: 1100dp) {
   #brand { width: 84dp; left: 14dp; top: 15dp; height: 34dp; }
   tab { padding: 0 9dp; font-size: 14dp; letter-spacing: 0.5dp; }
-  tab.play { width: 130dp; margin: 0 8dp; font-size: 22dp; letter-spacing: 2dp; }
+  tab.play { width: 130dp; margin: 0 8dp; font-size: 18dp; letter-spacing: 2dp; }
   tab.danger { margin-right: 6dp; }
 }
 @media (max-width: 820dp) {
   #brand { display: none; }
   tab { padding: 0 6dp; font-size: 12dp; }
-  tab.play { width: 96dp; font-size: 18dp; }
+  tab.play { width: 96dp; font-size: 15dp; }
 }
-#bg { decorator: image(bg.jpg cover); }
-#shade { background-color: #08090bc8; }
-#glow { top: auto; bottom: 0; height: 260dp; decorator: radial-gradient(ellipse at 50% 100%, #0070f060 0%, #0070f020 22%, #0070f000 46%); }
-#top { top: auto; bottom: 0; height: 68dp; border-top: 2dp #383f47; decorator: linear-gradient(to bottom, #262b30 0%, #14171a 100%); }
-#brand { left: 50%; margin-left: -120dp; top: 8dp; width: 240dp; height: 66dp; }
-nav { top: auto; bottom: 0; height: 92dp; align-items: flex-end; }
-.nl, .nr { height: 66dp; }
-tab { height: 64dp; line-height: 64dp; margin-right: 3dp; border-bottom: 0dp #00000000; border-top: 2dp #383f47; decorator: linear-gradient(to bottom, #292e34 0%, #1a1d20 100%); }
-tab:hover { decorator: linear-gradient(to bottom, #383f47 0%, #262b30 100%); }
-tab.active { border-top-color: #0070f0; decorator: linear-gradient(to bottom, #0070f070 0%, #092340 100%); }
-tab.play { height: 88dp; line-height: 86dp; margin: 0 14dp; border: 2dp #72aaff80; border-bottom-width: 0; border-radius: 0; transform-origin: 50% 100%; }
-tab.danger { margin-right: 0; }
-button, chip, card, #page .sv-tools button, #page .sv-filters chip, #page #field, #page #sv-search, #page .sv-list, #page .sv-side, #page .cfg-nav, #page #cfg #opts { border-radius: 0; }
-button { border-top-color: #525c68; }
-#page { top: 84dp; bottom: 112dp; }
-.ticker { top: 24dp; bottom: auto; background-color: #00000000; }
-#up-version { top: 34dp; bottom: auto; }
-@media (max-width: 1500dp) { #brand { margin-left: -90dp; width: 180dp; height: 50dp; } #page { top: 66dp; } .ticker { top: 12dp; } #up-version { top: 20dp; } }
-@media (max-width: 1100dp) { #brand { display: block; left: 50%; margin-left: -70dp; width: 140dp; height: 42dp; top: 8dp; } tab { margin-right: 1dp; } }
+@spritesheet plate { src: plate.png; plate-out: 0px 0px 128px 128px; plate-in: 36px 36px 56px 56px; }
+#wall { decorator: image(steel-tile.png repeat); background-color: #30343a; image-color: #8a8f96; }
+#glow { display: none; }
+#floor { decorator: linear-gradient(to bottom, #00000000 0%, #00000080 100%); }
+#top { top: 0; bottom: 0; right: auto; width: 132dp; height: auto; decorator: linear-gradient(to right, #3a3f45 0%, #24282c 88%, #0c0d0e 100%); background-color: #24282c; }
+#rail { position: absolute; left: 132dp; top: 0; bottom: 0; width: 10dp; decorator: image(hazard-tile.png repeat); }
+#brand { left: 26dp; top: 14dp; width: 80dp; height: 80dp; decorator: image(../../emblem.png contain); }
+#brand.model { decorator: image(../../emblem.png contain); }
+nav { left: 10dp; right: auto; top: 108dp; bottom: 14dp; width: 112dp; height: auto; display: flex; flex-direction: column; }
+tab { flex: 0 0 auto; box-sizing: border-box; width: 112dp; height: 76dp; line-height: 18dp; margin: 0 0 8dp; padding: 12dp 0 0; text-align: center; font-size: 13dp; letter-spacing: 0; color: #d6dade;
+      border: 1dp #101214; border-top-color: #80868c; border-radius: 3dp; decorator: linear-gradient(to bottom, #565c63 0%, #3a3f45 100%); }
+tab icon { width: 28dp; height: 28dp; margin: 0 42dp 4dp; image-color: #d6dade; }
+tab:hover { color: #ffffff; decorator: linear-gradient(to bottom, #6a7178 0%, #474d54 100%); }
+tab.active { color: #fffffe; border-color: #101214; border-top-color: #147fff; background-color: #0070f0; decorator: linear-gradient(to bottom, #1158a9 0%, #0070f0 100%); }
+tab.active icon, tab:hover icon { image-color: #ffffff; }
+tab.play { width: 112dp; height: 112dp; line-height: 26dp; margin: 0 0 16dp; padding: 22dp 0 0; font-size: 19dp; letter-spacing: 0; border-width: 1dp; border-radius: 3dp; transform-origin: 0% 50%; }
+tab.play icon { width: 38dp; height: 38dp; margin: 0 37dp 6dp; }
+tab.danger { position: absolute; left: 0; bottom: 0; margin: 0; height: 44dp; padding: 12dp 0 0; }
+tab.danger icon { display: none; }
+button, chip, card, #page .sv-tools button, #page .sv-filters chip, #page #field, #page #sv-search, #page .cfg-nav, #page #cfg #opts, #page .sv-list, #page .sv-side { border-radius: 2dp; }
+button { border-top-color: #80868c; decorator: linear-gradient(to bottom, #50565c 0%, #383d42 100%); }
+button:hover { decorator: linear-gradient(to bottom, #646b72 0%, #474d54 100%); }
+#page #sv-search, #page #field { background-color: #121416; border-color: #080909; }
+#page .sv-list, #page .sv-side, #page .cfg-nav, #page #cfg #opts { background-color: #1d2023f4; border: 2dp #0a0b0c; border-top-color: #70767c; }
+#page .cfg-head, #page .sv-sec { border-left-width: 0; padding-left: 0; }
+#page sec { border-left-width: 0; border-radius: 2dp; margin-bottom: 2dp; }
+#page sec.on { background-color: #0070f0; color: #fffffe; }
+#page sec.on icon { image-color: #fffffe; }
+#page { left: 174dp; right: 32dp; top: 28dp; bottom: 48dp; }
+.ticker { left: 142dp; background-color: #00000000; }
+#keys { left: 32dp; }
+@media (max-width: 1500dp) { #page { left: 166dp; right: 24dp; top: 20dp; } #keys { left: 24dp; } tab { padding-left: 0; padding-right: 0; font-size: 13dp; } tab.play { width: 112dp; margin: 0 0 12dp; font-size: 19dp; } }
+@media (max-width: 1100dp) { #top { width: 92dp; } #rail { left: 92dp; } #brand { display: block; left: 20dp; top: 8dp; width: 52dp; height: 52dp; } nav { left: 6dp; width: 80dp; top: 68dp; } tab, tab.play { width: 80dp; font-size: 11dp; padding-left: 0; padding-right: 0; } tab icon { margin: 0 26dp 2dp; } tab.play icon { margin: 0 21dp 2dp; } tab.play { height: 92dp; padding-top: 14dp; } #page { left: 116dp; right: 12dp; } .ticker { left: 102dp; } #keys { left: 14dp; } }
+@media (max-height: 800dp) { nav { top: 76dp; } #brand { top: 6dp; height: 62dp; } tab { height: 62dp; padding-top: 6dp; margin-bottom: 5dp; } tab.play { height: 88dp; padding-top: 12dp; margin-bottom: 9dp; } tab.danger { height: 36dp; padding-top: 8dp; } }
 </style>
 </head>
 <body data-model="menu">
-<div id="bg" class="layer"></div>
-<div id="shade" class="layer"></div>
+<div id="wall" class="layer"></div>
 <div id="glow" class="layer"></div>
 <div id="floor" class="layer"></div>
 
 <div id="top"></div>
 <div id="brand" data-class-model="logo_model" aria-label="QWNEXT"></div>
+<div id="rail"></div>
 <nav>
-  <div class="nl">
-    <tab data-class-active="page == 'home'" data-event-click="page = 'home'">Home</tab>
-    <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'">Demos</tab>
-    <tab data-class-active="page == 'jump'" data-event-click="page = 'jump'">Speed Jump</tab>
-  </div>
-  <tab class="play" data-class-active="page == 'servers'" data-event-click="page = 'servers'">Play</tab>
-  <div class="nr">
-    <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'">Broadcast</tab>
-    <tab class="league" data-if="lg_tab" data-class-active="page == 'league'" data-event-click="page = 'league'">QWLeague</tab>
-    <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">Settings</tab>
-    <gap></gap>
-    <tab id="quit" class="danger" data-event-click="action('quit')">{{ quit_text }}</tab>
-  </div>
+  <tab class="play" data-class-active="page == 'servers'" data-event-click="page = 'servers'"><icon class="i-play"></icon>Play</tab>
+  <tab data-class-active="page == 'home'" data-event-click="page = 'home'"><icon class="i-person"></icon>Home</tab>
+  <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'"><icon class="i-film"></icon>Demos</tab>
+  <tab data-class-active="page == 'jump'" data-event-click="page = 'jump'"><icon class="i-down"></icon>Speed Jump</tab>
+  <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'"><icon class="i-eye"></icon>Broadcast</tab>
+  <tab class="league" data-if="lg_tab" data-class-active="page == 'league'" data-event-click="page = 'league'"><icon class="i-people"></icon>QWLeague</tab>
+  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'"><icon class="i-gear"></icon>Settings</tab>
+  <tab id="quit" class="danger" data-event-click="action('quit')">{{ quit_text }}</tab>
 </nav>
 
 <div class="ticker">

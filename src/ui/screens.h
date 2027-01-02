@@ -104,6 +104,11 @@ public:
     const std::string& page() const;
     void setFps(const std::string& text);  // the frame counter, always on screen (top right)
     void setPage(const std::string& page);
+    // The menu of words of the Classic theme. mainMenu: back to it, false = there already, or another theme.
+    bool mainMenu();
+    void showLocal();
+    void moveWord(int by);
+    bool pressWord();
     void dropPicture(const std::string& name);  // of setPictures: nothing shows it from the next frame on
     void showViewer(bool on);           // the buttons over the game while watching (rml/viewer.rml)
     void showHudEdit(const HudEditPage* page);  // null: the editor is closed
@@ -127,6 +132,7 @@ public:
     void setFiles(std::function<std::optional<std::vector<uint8_t>>(const std::string&)> read);
     // Console, chat and HUD in a Quake charset; no picture = the text font again. The menu keeps its font (accents).
     void setCharset(std::optional<Picture> p);
+    void setMenuCharset(Picture p);  // the letters of the Classic menu
     // The version, on the Home page: the newer one there is ("" = none known); state: "busy", "last" (looked, nothing newer), "source" (cannot update itself), "".
     void setVersion(const std::string& here, const std::string& there, const std::string& state);
     // The box of an update over the menu; state: "" (none), "found", "busy", "ready", "failed"; percent -1: not known.

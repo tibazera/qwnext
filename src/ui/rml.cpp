@@ -74,6 +74,7 @@ public:
     void ReleaseGeometry(Rml::CompiledGeometryHandle h) override { delete reinterpret_cast<Geometry*>(h); }
 
     // PNG/JPG/TGA/BMP through stb_image, premultiplied for the overlay's blend.
+    bool tiles_ = false;
     Rml::TextureHandle LoadTexture(Rml::Vector2i& dim, const Rml::String& source) override {
         if (source.rfind("wad", 0) == 0) {
             const size_t colon = source.find(':');
@@ -98,7 +99,10 @@ public:
             return 0;
         }
         dim = {static_cast<int>(p.w), static_cast<int>(p.h)};
-        return GenerateTexture({p.rgba.data(), p.rgba.size()}, dim);
+        tiles_ = source.ends_with("-tile.png");  // drawn again and again: image(NAME-tile.png repeat)
+        const Rml::TextureHandle made = GenerateTexture({p.rgba.data(), p.rgba.size()}, dim);
+        tiles_ = false;
+        return made;
     }
     // Premultiplied, and made smaller to at most `most` rows (0 = as it is); empty when it cannot be read.
     template <class Load, class... From>
@@ -128,7 +132,7 @@ public:
     }
     Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte> src, Rml::Vector2i dim) override {
         std::string err;
-        const int h = r_.createOverlayTexture(src.data(), static_cast<uint32_t>(dim.x), static_cast<uint32_t>(dim.y), err);
+        const int h = r_.createOverlayTexture(src.data(), static_cast<uint32_t>(dim.x), static_cast<uint32_t>(dim.y), err, tiles_);
         if (h < 0) {
             Rml::Log::Message(Rml::Log::LT_ERROR, "texture: %s", err.c_str());
             return 0;
@@ -418,6 +422,7 @@ std::unique_ptr<RmlUi> RmlUi::create(Renderer& r, const std::string& fontFile, i
     if (fontsDir.empty() || !Rml::LoadFontFace(fontsDir + "/Oxanium.ttf", false))
         Rml::LoadFontFace(fontFile, "Oxanium", Rml::Style::FontStyle::Normal);
     if (!fontsDir.empty()) {  // of the broadcast HUD
+        Rml::LoadFontFace(fontsDir + "/SairaStencilOne.ttf", "Saira Stencil One", Rml::Style::FontStyle::Normal);  // the Industrial menu
         Rml::LoadFontFace(fontsDir + "/SairaCondensed-Bold.ttf", "Saira Condensed", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Bold);
         Rml::LoadFontFace(fontsDir + "/SairaCondensed-Black.ttf", "Saira Condensed", Rml::Style::FontStyle::Normal, static_cast<Rml::Style::FontWeight>(900));
     }
@@ -449,6 +454,7 @@ bool RmlUi::setLook(int rgb, int size) {
     return true;
 }
 
+void RmlUi::setMenuCharset(Picture p) { impl_->charset.setMenu(std::move(p)); }
 std::string RmlUi::setCharset(Picture p) { return impl_->charset.set(std::move(p)); }
 
 void RmlUi::setTranslations(std::unordered_map<std::string, std::string> table) { impl_->system.translations = std::move(table); }

@@ -40,6 +40,7 @@ public:
     void prefetch(std::vector<std::pair<std::string, std::vector<uint8_t>>> files, int most);
     int color() const;
     bool setLook(int rgb, int size);  // color, and size of the letters in percent, of the documents and style sheets loaded from now on (ui/tint.h); false: it was that already
+    void setMenuCharset(Picture p);
     std::string setCharset(Picture p);  // the font family that draws it
     void setTranslations(std::unordered_map<std::string, std::string> table);
 

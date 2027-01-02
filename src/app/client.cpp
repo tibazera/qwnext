@@ -435,6 +435,8 @@ int main(int argc, char** argv) {
     std::map<std::string, int> frags = qw::loadFrags(fragsPath), counted = frags;  // with each weapon, the count that opens skins; counted: as of the last time we did not play
     screens->setArsenal(skins, frags);
     auto useCharset = [&] { screens->setCharset(settings.charset == "off" ? std::nullopt : qw::loadCharset(*vfs, settings.charset)); };
+    for (const char* name : {"21_remaster", "21", "original"})  // of the Classic menu; the first one there is
+        if (auto p = qw::loadCharset(*vfs, name)) { screens->setMenuCharset(std::move(*p)); break; }
     std::map<std::string, qw::Picture> mapPictures;  // the small map of the broadcast HUD, until the interface has taken it
     screens->setPictures([&vfs, &mapPictures](const std::string& name, bool packed) -> std::optional<qw::Picture> {
         if (name == "@cone") return qw::miniMapCone(128);
@@ -4367,8 +4369,11 @@ int main(int argc, char** argv) {
                 if (ev.key.key == SDLK_ESCAPE && trial) endTrial(true);
                 else if (ev.key.key == SDLK_ESCAPE && film && !menu.open && !console.open) console.print(stopFilm());
                 else if (ev.key.key == SDLK_ESCAPE) {
-                    if (!ev.key.repeat && !((list || options || demoList || jumpList) && screens->searchBack(true)) && hasSource()) {
+                    const bool cleared = !ev.key.repeat && (list || options || demoList || jumpList) && screens->searchBack(true);
+                    if (!ev.key.repeat && !cleared && menu.open && screens->mainMenu()) menuSound("back");
+                    else if (!ev.key.repeat && !cleared && hasSource()) {
                         menu.open = !menu.open;
+                        if (menu.open) screens->mainMenu();
                         if (menu.open && raceSeen >= 0 && SDL_GetTicksNS() / 1e9 - raceSeen < 30) screens->setPage("jump");
                         raceSeen = -1;
                     }
@@ -4411,7 +4416,9 @@ int main(int argc, char** argv) {
                         }
                 } else if (menu.open) {
                     if (ev.key.key == SDLK_BACKSPACE && screens->page() == "home") menu.backspace();
-                    if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && screens->page() == "home") {
+                    if (ev.key.key == SDLK_DOWN || ev.key.key == SDLK_UP) screens->moveWord(ev.key.key == SDLK_DOWN ? 1 : -1);
+                    else if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && !ev.key.repeat && screens->pressWord()) {}
+                    else if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && screens->page() == "home") {
                         if (const std::string map = screens->firstMap(); !map.empty()) menu.input.clear(), runBind("map " + map, true);
                         else act(qw::Menu::Action::Open);
                     }
@@ -5797,6 +5804,8 @@ int main(int argc, char** argv) {
             act(screens->click(tx, ty));
             pageQuery.clear();
         }
+        static const bool wordsOnly = pageQuery == "words";  // home:words, a picture of the menu of words; home:local, of what is behind one of them
+        if (pageName == "home" && (pageQuery == "local" || wordsOnly)) { if (!wordsOnly) screens->showLocal(); pageQuery.clear(); }
         if (!pageQuery.empty() && pageQuery.rfind("tab-", 0) != 0 && screens->page() == pageName) {  // typed like a user would, for the next frame
             static std::string typed;  // SDL keeps the pointer until the event is read
             typed = std::exchange(pageQuery, {});
@@ -6779,7 +6788,11 @@ int main(int argc, char** argv) {
                     pageChecked = quit = true;
                     continue;
                 }
-                if (!screens->firstCentre("card.tile", cx, cy)) return fail("selftest-page: no map shown");
+                if (!screens->firstCentre("card.tile", cx, cy)) {
+                    if (wordsOnly) { pageChecked = quit = true; continue; }
+                    if (static bool asked = false; !std::exchange(asked, true)) { screens->showLocal(); continue; }
+                    return fail("selftest-page: no map shown");
+                }
                 screens->click(cx, cy);
                 if (screens->takeCue() != "click") return fail("selftest-page: a map made no sound");
                 for (const char* name : {"hover", "click", "page", "back", "found", "enter"})

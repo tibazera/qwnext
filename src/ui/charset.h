@@ -15,6 +15,7 @@ public:
     CharsetFont();
     ~CharsetFont();
     Rml::FontEngineInterface* engine();
+    void setMenu(Picture p);  // the family "Quake"; once, before a document uses it
     std::string set(Picture p);  // rgba with real transparency; returns the family that draws it
 
 private:

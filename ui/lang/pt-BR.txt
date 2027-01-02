@@ -1817,3 +1817,5 @@ Empty box 6 = Caixa vazia 6
 Empty box 7 = Caixa vazia 7
 Empty box 8 = Caixa vazia 8
 Empty box 9 = Caixa vazia 9
+Main menu = Menu principal
+Find a server with people in it = Ache um servidor com gente

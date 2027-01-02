@@ -153,7 +153,7 @@ public:
     virtual bool present(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height,
                          std::string& err, const Overlay* overlay = nullptr) = 0;
     // Overlay textures live until released or the renderer goes away (not tied to the world). -1 on failure.
-    virtual int createOverlayTexture(const uint8_t* rgbaPremultiplied, uint32_t width, uint32_t height, std::string& err) = 0;
+    virtual int createOverlayTexture(const uint8_t* rgbaPremultiplied, uint32_t width, uint32_t height, std::string& err, bool tiles = false) = 0;
     virtual int createOverlayTexture(Staged& picture, std::string& err) = 0;  // from stagePicture
     virtual void releaseOverlayTexture(int handle) = 0;
 

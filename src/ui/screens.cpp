@@ -650,6 +650,7 @@ struct Screens::Impl {
     }
     std::string armorClass;  // green/yellow/red/""
     Display display;
+    bool local = false;  // the maps of this computer, in the themes whose Home is a menu of words
     std::string page = "home";  // menu page (set by the document itself)
     bool unsaved = false, canResume = false, fullscreen = false, showHud = true, vsync = true;
     int fov = 90, scale = 100;
@@ -734,6 +735,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("input", &m.input);
     mc.Bind("status", &m.status);
     mc.Bind("can_resume", &m.canResume);
+    mc.Bind("local", &m.local);
     mc.Bind("in_server", &m.inServer);
     mc.Bind("watches", &m.watches);
     mc.Bind("game_row", &m.gameRow);
@@ -1436,6 +1438,10 @@ void Screens::setCharsets(std::vector<std::string> names) {
         if (auto b = impl_->files ? impl_->files("textures/charsets/" + n + ".png") : std::nullopt) ahead.emplace_back("textures/charsets/" + n + ".png", std::move(*b));
     impl_->ui->prefetch(std::move(ahead), 0);
     impl_->charsets = std::move(names);
+}
+void Screens::setMenuCharset(Picture p) {
+    impl_->ui->setMenuCharset(std::move(p));
+    if (impl_->theme == "classico") impl_->menuDoc->ReloadStyleSheet();
 }
 void Screens::setCharset(std::optional<Picture> p) {
     impl_->charset = p ? impl_->ui->setCharset(std::move(*p)) : std::string();
@@ -3232,6 +3238,35 @@ void Screens::Impl::showRows(std::vector<Opt> now) {
     }
     opts = std::move(now);
     sync(menuModel, "no_opts", noOpts, opts.empty());
+}
+
+bool Screens::mainMenu() {
+    Impl& m = *impl_;
+    if (m.theme != "classico" || (m.page == "home" && !m.local)) return false;
+    setPage("home");
+    sync(m.menuModel, "local", m.local, false);
+    return true;
+}
+void Screens::showLocal() { sync(impl_->menuModel, "local", impl_->local, true); }
+static Rml::ElementList wordsOf(Rml::ElementDocument* d) {
+    Rml::ElementList all;
+    d->QuerySelectorAll(all, "nav.main tab");
+    std::erase_if(all, [](Rml::Element* e) { return !e->IsVisible(true); });
+    return all;
+}
+void Screens::moveWord(int by) {
+    const Rml::ElementList all = wordsOf(impl_->menuDoc);
+    if (all.empty()) return;
+    const int n = static_cast<int>(all.size());
+    const int now = static_cast<int>(std::find_if(all.begin(), all.end(), [](Rml::Element* e) { return e->IsClassSet("cur"); }) - all.begin());
+    for (Rml::Element* e : all) e->SetClass("cur", false);
+    all[static_cast<size_t>(now == n ? (by > 0 ? 0 : n - 1) : (now + by + n) % n)]->SetClass("cur", true);
+    impl_->cue = "hover";
+}
+bool Screens::pressWord() {
+    for (Rml::Element* e : wordsOf(impl_->menuDoc))
+        if (e->IsClassSet("cur")) { impl_->cue = "page"; e->Click(); return true; }
+    return false;
 }
 
 void Screens::setPage(const std::string& page) { impl_->optsFresh = 4; sync(impl_->menuModel, "page", impl_->page, page); }
