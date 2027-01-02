@@ -31,6 +31,12 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Vulkan on the processor (lavapipe) and its validation
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy libvulkan1 mesa-vulkan-drivers vulkan-validationlayers
+          echo QWNEXT_REQUIRE_GPU=1 >> "$GITHUB_ENV"
       - name: Tests
         run: cargo test --workspace --locked
       - name: C++ and Rust wire compatibility

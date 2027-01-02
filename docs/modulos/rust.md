@@ -21,6 +21,7 @@ A migração segue [o quadro de etapas](../plano-rust.md) na branch `rust`. O C/
 | `qwcore::world::{bsp, mdl, lightmap, picture, textures}` | Loaders sem GPU para BSP29/BSP2/2PSB, `QLIT`/`BSPX`, `world_creases`, `lamps`, MDL, MD3, SPR, PCX skin, atlas de lightmap, `FloorLight` e helpers de texturas/skybox/WAD2 |
 | `qwcore::client::{console, script, settings, cfgimport}` | Console com histórico/completion/Cbuf, scripting (`$name`, `if`, expressões, armas, `StatusSearch`), `Settings` com save atômico e partes, e importação ezQuake (`cl_chasecam` invertido) |
 | `qwcore::csqc::{Vm, Context, Module, VmError}` | Bytecode QuakeC v6, builtins puros e callbacks de mensagens |
+| `rust/crates/qwgpu` | Vulkan: placa, memória, recursos, comandos e imagens da janela |
 | `tools/compat/` | Adapters C++, corpora sintéticos e comparação diferencial |
 | `.github/workflows/rust.yml` | fmt, Clippy, testes e release em Windows/Linux; comparação diferencial no Linux |
 
@@ -176,6 +177,27 @@ cargo build -p qwcore --example vm --locked --offline -j 4
 g++ -std=c++20 -O2 -Isrc -DNDEBUG tools/compat/vm.cpp src/csqc/vm.cpp src/csqc/module.cpp src/csqc/builtins.cpp -o build/qwnext-vm-reference.exe
 python tools/compat/check_vm.py --reference build/qwnext-vm-reference.exe --candidate rust/target/debug/examples/vm.exe
 ```
+
+### Etapa 11 — Backend Vulkan
+
+Crate `qwgpu`, equivalente à metade de recursos de `src/render/renderer.cpp`. Não sabe o que é um mapa ou um modelo: a cena (13), a interface (14) e os efeitos (16) desenham por ela. É o único lugar com `unsafe`, um bloco por motivo escrito; o renderizador acima não precisa de nenhum.
+
+| Contrato | O que garante |
+|---|---|
+| `Gpu::new(GpuOptions)` | Vulkan 1.3 com dynamic rendering, synchronization2 e timeline semaphore; escolhe a placa pedida, depois a dedicada, depois a integrada. Sem placa que sirva, o erro lista as que viu |
+| `Buffer`, `HostBuffer`, `Image`, `Sampler`, `Bindings`, `Pipeline` | Clones são o mesmo recurso. Podem ser soltos logo depois de gravar o comando que os usa: só são destruídos quando nenhuma gravação começada antes disso está aberta ou na placa |
+| `Life` | O que vive junto divide memória. Blocos de 8 a 64 MB; os que um mapa larga esperam 2 s pelo próximo antes de voltar ao driver |
+| `Uploads` | Cópias de qualquer thread, com níveis prontos (BC7) ou feitos pela placa. O que foi enviado vale para tudo o que for enviado depois |
+| `Commands`, `Drawing` | Transições por uso (`Use`), passes com amostras, cópias e compute. Um desenho sem pipeline, conjuntos, constantes ou vértices que cheguem é recusado antes do driver |
+| `Window`, `Frame` | Três quadros à frente, `Pace::{Vsync, TearFree, Free}`, mudança de tamanho, minimizar e desistir de um quadro |
+
+Nenhuma espera é eterna: sem resposta em 10 s a placa é dada como perdida, o erro chega a quem chamou e nada mais é destruído (liberar o que ela ainda lê seria pior). Os shaders e os números dos índices são nossos e são tidos como certos; índices de mapas e modelos são conferidos na carga (etapa 04).
+
+Dependência nova: `ash` 0.38 (MIT/Apache-2.0), só as funções e tipos do Vulkan, sem camada própria. `wgpu` e `vulkano` ficariam no caminho do controle de quadros e memória que o C++ já tem.
+
+Ficam para depois, onde são usados: anti-lag e medição da placa (12), sombreamento variável e FSR/DLSS (16). O C++ apresenta a imagem em outra thread; aqui ainda é na de quem chama, para medir antes.
+
+Testes em `tests/gpu.rs`, todos sob as camadas de validação com sincronização, e qualquer mensagem reprova: cena mínima com profundidade e 4 amostras lida de volta em vários tamanhos, compute, níveis, cubos, volumes e BC7, três threads carregando enquanto se desenha, recusas, e janela sem tela (`VK_EXT_headless_surface`) que muda de tamanho e de ritmo. Sem Vulkan avisam e passam; com `QWNEXT_REQUIRE_GPU=1`, como no CI, reprovam. Os shaders compilados ficam ao lado do texto; `tests/shaders/build.sh` os refaz.
 
 ### Atualização das etapas 03 a 07 com o C++ 0.1.11
 

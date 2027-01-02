@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/qwcore", "crates/qwnext"]
+members = ["crates/qwcore", "crates/qwgpu", "crates/qwnext"]
 
 [workspace.package]
 version = "0.1.11"  # the same as project() in CMakeLists.txt; a test compares them
@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 qwcore = { path = "crates/qwcore" }
+ash = { version = "0.38", default-features = false, features = ["loaded", "std"] }
 md4 = "0.11"
 sha1 = "0.11"
 sha3 = "0.12"
