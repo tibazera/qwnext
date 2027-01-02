@@ -42,7 +42,7 @@ Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloquea
 | 16 | Iluminação, efeitos e pós-processamento | 13 | Em andamento | @tibazera (com Codex) | `rust-etapa-16` |
 | 17 | Telas, HUDs, temas e minimapa | 07, 14 | Em andamento | @tibazera (com Codex) | `rust-etapa-17` |
 | 18 | Recursos de jogo, transmissão e Speed Jump | 07, 10, 17 | Livre | — | — |
-| 19 | Servidor: host, rede, snapshots e VM | 06, 08, 09 | Concluída | @tibazera (com Codex) | Física, monstros, visão, sons e pacotes iguais aos do MVDSV, conferidos passo a passo contra ele (`check_server.py`); [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53268347247) |
+| 19 | Servidor: host, rede, snapshots e VM | 06, 08, 09 | Concluída | @tibazera (com Codex) | Física, monstros, visão, sons e pacotes iguais aos do ezquakesv, conferidos passo a passo contra ele (`check_server.py`); [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53268347247) |
 | 20 | Jogo local, regras KTX e bots | 19 | Em andamento | @tibazera | Direto em `rust` |
 | 21 | Downloads, arte e atualização | 04, 06 | Concluída | @tibazera (com Codex) | Integrada em `rust`; pacote publicado 0.1.11 instalado pelo teste; a tela do menu fica para a 17 |
 | 22 | Pacotes e instaladores Windows/Linux | 12, 21 | Livre | — | — |
@@ -126,7 +126,7 @@ Portar teamplay, chat, transmissão/diretor, Speed Jump e demais recursos do inv
 
 ### 19 — Servidor
 
-Substituir host/MVDSV necessários: handshake, ciclo de servidor, entidades, snapshots, integração da VM e física. Concluir demonstrando sessões locais e compatibilidade de protocolo. Um servidor C ainda em execução não conta como reescrita concluída desta área.
+Substituir o host e o servidor em C: handshake, ciclo de servidor, entidades, snapshots, integração da VM e física. Concluir demonstrando sessões locais e compatibilidade de protocolo. Um servidor C ainda em execução não conta como reescrita concluída desta área.
 
 ### 20 — Regras e bots
 

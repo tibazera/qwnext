@@ -36,7 +36,7 @@ jobs:
           sudo apt-get install -qy --no-install-recommends libvulkan1 mesa-vulkan-drivers vulkan-validationlayers xvfb xauth xdotool \
             pkg-config libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev libxkbcommon-dev \
             libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgl-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev \
-            libpipewire-0.3-dev libdbus-1-dev libudev-dev
+            libpipewire-0.3-dev libdbus-1-dev libudev-dev libpcre2-dev
           echo QWNEXT_REQUIRE_GPU=1 >> "$GITHUB_ENV"
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -64,7 +64,7 @@ jobs:
       - name: C++ and Rust server parser compatibility
         if: runner.os == 'Linux'
         run: |
-          cmake -S .. -B ../build/compat -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_Vulkan=ON
+          cmake -S .. -B ../build/compat -DCMAKE_BUILD_TYPE=Release -DQWNEXT_SERVER_REFERENCE=ON -DCMAKE_DISABLE_FIND_PACKAGE_Vulkan=ON
           cmake --build ../build/compat --parallel 4 --target $(printf 'qwnext-%s-reference ' proto assets cfg net demo move motion vm input web scene art server)
           cargo build -p qwweb --example web --locked
           python3 ../tools/compat/check_assets.py --label web --reference ../build/compat/qwnext-web-reference --candidate target/debug/examples/web

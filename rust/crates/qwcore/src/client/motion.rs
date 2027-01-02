@@ -348,7 +348,7 @@ impl Motion {
             player_fade: v.player_fade(since),
             other_fade: fade_after(since),
         };
-        // MVDSV's lag compensation puts the others 1/77 s after the newest packet we had when we shot, 20 ms with a ping
+        // ezquakesv's lag compensation puts the others 1/77 s after the newest packet we had when we shot, 20 ms with a ping
         // from 20 ms up (SV_ExecuteClientMessage; about where ezQuake draws them). That packet is half an interval old on average.
         let own = own_slot(p);
         let trip = if p.pings[own] < 20 { 1.0 / 77.0 } else { 0.02 };

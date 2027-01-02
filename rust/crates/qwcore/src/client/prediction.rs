@@ -253,7 +253,7 @@ pub fn write_delta_usercmd(w: &mut Writer, from: &Usercmd, to: &Usercmd, msec: u
     w.bytes.push(msec);
 }
 
-/// `sv_safestrafe` and `cl_safestrafe`: a strafe starts only after `least` commands without one, as MVDSV counts them
+/// `sv_safestrafe` and `cl_safestrafe`: a strafe starts only after `least` commands without one, as ezquakesv counts them
 /// (`SV_ApplySafestrafe`). The server cuts the others; cutting them here too keeps the prediction right.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SafeStrafe {

@@ -329,7 +329,7 @@ Os nomes externos usam componentes ASCII de até 255 bytes. São recusados camin
 **Evidência local no Windows.** Formatação, Clippy com avisos proibidos e 141 testes do workspace passaram. Os 15 novos testes cobrem o protocolo, HTTP local, reparo, ZIP e tar.gz sintéticos, contenção, disco cheio simulado, arquivo bloqueado, 11 cortes na instalação e 5 na volta, inclusive a recuperação com o programa em execução. As 775 linhas de `qwnext-web-reference` e do exemplo `web` coincidiram para nomes, versões, hashes e prefixos de manifestos. O CI usa `tools/compat/check_assets.py --label web`. Linux, TLS externo, pacotes completos e integração com o menu ainda não foram exercitados.
 ### Etapa 19 — Servidor local em Rust
 
-`qwserver` depende apenas de `qwcore`. Os exemplos executam a simulação e o protocolo em Rust, sem iniciar MVDSV. A integração com o comando `map` do cliente C++ continua como antes. O comportamento é o do MVDSV fixado no projeto, conferido passo a passo contra ele próprio (ver adiante).
+`qwserver` depende apenas de `qwcore`. Os exemplos executam a simulação e o protocolo em Rust, sem iniciar outro servidor. A integração com o comando `map` do cliente C++ continua como antes. O comportamento é o do MVDSV fixado no projeto, conferido passo a passo contra ele próprio (ver adiante).
 
 | Entrada | Contrato |
 |---|---|
@@ -346,7 +346,7 @@ O estado de `World` inclui precaches, estilos de luz, informações do servidor 
 
 O perfil clássico usa protocolo 28, 256 posições por precache (incluindo a vazia), 64 estilos de luz, até 15 buffers de 1.450 bytes na entrada e histórico de 64 quadros. A VM aceita 4.096 entidades. Os snapshots clássicos usam números de entidade de nove bits e até 64 entidades além dos jogadores. A lista de entidades do BSP aceita até 4 MiB. Por cliente há até 16 comandos por pacote, uma fila confiável de 16 KiB, crédito de movimento de até 250 ms e limite de 128 pacotes por segundo com rajada de 64. O host guarda até 1.024 desafios por 60 segundos e encerra sessões após 65 segundos de inatividade.
 
-### Igual ao MVDSV
+### Igual ao ezquakesv
 
 `physics.rs` corresponde a `sv_phys.c`, `monsters.rs` a `sv_move.c`, `area.rs` a `sv_world.c` e `snapshot.rs` a `sv_ents.c` e `sv_send.c`. As contas seguem a precisão do original (o que lá é `double` é `f64` aqui), porque um arredondamento diferente muda a posição e, com ela, a partida. Três regras que não são evidentes:
 
@@ -354,11 +354,11 @@ O perfil clássico usa protocolo 28, 256 posições por precache (incluindo a va
 - O som alcança quem está a até 1.024 unidades ou numa folha audível. A tabela de quem ouve quem (`Sight::hear`) só existe em mapas em que ela fica abaixo de 1 MiB; nos maiores todos ouvem.
 - Um ponto exatamente sobre um plano está atrás dele para o servidor e à frente para o cliente (`Sight::load_map` e `Sight::load`).
 
-`tools/compat/server.c` liga o MVDSV do projeto e executa um roteiro; `rust/crates/qwserver/examples/server.rs` executa o mesmo. `tools/compat/check_server.py` monta um programa QuakeC em memória, sorteia os roteiros e compara, depois de cada passo, todos os campos e variáveis globais, os sons e os bytes do pacote de cada um dos dois jogadores. Diferença nenhuma é tolerada. Campos de texto e de função ficam de fora, pois o valor deles é um endereço interno.
+`tools/compat/server.c` liga o ezquakesv oficial (`QW-Group/ezquake-source`, commit fixo no `CMakeLists.txt`) e executa um roteiro; `rust/crates/qwserver/examples/server.rs` executa o mesmo. `tools/compat/check_server.py` monta um programa QuakeC em memória, sorteia os roteiros e compara, depois de cada passo, todos os campos e variáveis globais, os sons e os bytes do pacote de cada um dos dois jogadores. Diferença nenhuma é tolerada. Campos de texto e de função ficam de fora, pois o valor deles é um endereço interno.
 
-No primeiro mapa o MVDSV ainda não tem gravidade nos dois quadros que assentam as entidades; do segundo em diante, sim. `qwserver` se comporta como do segundo em diante, e a referência carrega o mapa duas vezes.
+No primeiro mapa o ezquakesv ainda não tem gravidade nos dois quadros que assentam as entidades; do segundo em diante, sim. `qwserver` se comporta como do segundo em diante, e a referência carrega o mapa duas vezes.
 
-Fora do alcance: extensões de protocolo FTE e MVDSV, espectadores, antilag, gravação de demos e módulos nativos (etapa 20). Um cliente que as peça recebe o protocolo 28 comum.
+Fora do alcance: extensões de protocolo FTE e MVD, espectadores, antilag, gravação de demos e módulos nativos (etapa 20). Um cliente que as peça recebe o protocolo 28 comum.
 
 ### Reprodução e evidências
 
@@ -371,20 +371,20 @@ cargo test -p qwserver --locked --offline -j 4
 cargo test -p qwserver --locked --offline -j 4 --test session local_dm6 -- --ignored --nocapture
 
 # na raiz; --map aceita mapas da instalação local, quantos forem
+cmake -S . -B build/compat -DQWNEXT_SERVER_REFERENCE=ON   # precisa da biblioteca pcre2
 cmake --build build/compat --target qwnext-server-reference
 python tools/compat/check_server.py --reference build/compat/qwnext-server-reference --candidate rust/target/debug/examples/server --map dm6.bsp
 ```
 
-Em 2 de janeiro de 2027, no Windows, 108 partidas de 400 passos coincidiram em 2.983.760 mudanças: 72 no mapa de caixas (três formatos, quatro líquidos) e 36 em DM2, DM3, DM4, DM6, E1M2 e Start. O CI repete as do mapa de caixas no Linux.
+Em 2 de janeiro de 2027, no Windows, 144 partidas de 400 passos no mapa de caixas (três formatos, quatro líquidos) coincidiram com o ezquakesv em 4.127.322 mudanças, e mais 36 partidas de 200 passos, 12 delas em DM2, DM3, DM4, DM6, E1M2 e Start, em 386.484. O CI repete as do mapa de caixas no Linux.
 
 No Windows, os 12 testes regulares passaram. A sessão percorreu desafio, conexão, `new`, `soundlist`, `modellist`, `prespawn`, `spawn` e `begin`. Após um comando de 25 ms, `svc::Parser` recebeu a posição `[2, 0, 24]` e a mesma velocidade de `client::prediction::predict_own`. Há testes de UDP local, pacotes inválidos, inclusão, alteração e remoção por delta, downloads, callbacks, plataforma, queda, voo, quique e movimento em degraus. O teste opcional leu DM6 de `C:/qwnext` e carregou a visibilidade com o programa sintético. A VFS não encontrou `qwprogs.dat`. Nenhum dado comercial acompanha os testes.
 
-As comparações existentes com o C++ coincidiram em 252 casos de VM, 145 de rede, 24 de arquivos e 1.685 pacotes e prefixos de protocolo. Essas comparações cobrem componentes compartilhados. Ainda falta uma comparação direta da simulação com MVDSV e uma sessão com as regras reais.
+As comparações existentes com o C++ coincidiram em 252 casos de VM, 145 de rede, 24 de arquivos e 1.685 pacotes e prefixos de protocolo. Essas comparações cobrem componentes compartilhados. Falta uma sessão com as regras reais (etapa 20).
 
 ### Limites atuais
 
-- A colisão usa uma lista de entidades vinculadas, caixas e os hulls de ponto e jogador. Faltam o hull de monstros grandes, a reprodução completa de contatos do jogador, colisões simultâneas em vários planos e casos especiais de plataformas, projéteis e IA. A ordem e os arredondamentos da física ainda não foram validados contra o servidor C.
-- A visibilidade usa a PVS da folha do observador quando disponível, com visibilidade total na ausência de dados válidos. O som aproxima a PHS por distância e PVS. Os comandos de cliente, cvars e builtins cobrem parte do comportamento de MVDSV. Não há negociação de extensões FTE nem compensação de latência.
+- A visibilidade usa a PVS da folha do observador quando disponível, com visibilidade total na ausência de dados válidos. O som aproxima a PHS por distância e PVS. Os comandos de cliente, cvars e builtins cobrem parte do comportamento do ezquakesv. Não há negociação de extensões FTE nem compensação de latência.
 - KTX nativo e bots ficam na etapa 20. Gravação MVD, QTV, login e RCON ficam de fora.
 
 ## Compilar e validar

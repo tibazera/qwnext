@@ -1,4 +1,4 @@
-//! What moves without a player's command, and what a command moves: `sv_phys.c` and `SV_RunCmd` of MVDSV, step by step.
+//! What moves without a player's command, and what a command moves: `sv_phys.c` and `SV_RunCmd` of ezquakesv, step by step.
 use super::*;
 use area::*;
 use qwcore::{
@@ -226,10 +226,52 @@ fn fly_move(v: &mut impl Game, w: &mut World, e: i32, mode: i32) -> Result<()> {
     }
     Ok(())
 }
+/// Whether what moves ends up in the box of a player who is stuck in something else. An owner and what it owns never meet.
+fn reaches(v: &impl Game, w: &World, e: i32, b: i32) -> Result<bool> {
+    let (mins, maxs) = bounds(v, w, b)?;
+    let p = v.ev(b, w.f.origin)?;
+    Ok(v.ef(e, w.f.solid)? == 4.
+        && v.who(e, w.f.owner)? != b
+        && v.who(b, w.f.owner)? != e
+        && (v.ev(b, w.f.size)?[0] == 0. || v.ev(e, w.f.size)?[0] != 0.)
+        && w.collision
+            .trace_model(
+                (v.ef(e, w.f.modelindex)? as usize).saturating_sub(1),
+                v.ev(e, w.f.origin)?,
+                mins,
+                maxs,
+                p,
+                p,
+            )
+            .is_some_and(|t| t.startsolid))
+}
+/// Out of the solid by 1/64, then by 1/8, to any side, as if `pusher` were not there. False leaves it where it was.
+fn nudge(v: &mut impl Game, w: &mut World, pusher: i32, e: i32) -> Result<bool> {
+    let solid = v.ef(pusher, w.f.solid)?;
+    v.set_ef(pusher, w.f.solid, 0.)?;
+    let base = v.ev(e, w.f.origin)?;
+    let mut free = false;
+    'found: for step in [1. / 64., 1. / 8.] {
+        // 0, -1, 1 of each axis, x fastest; the first is the spot it is stuck in.
+        for n in 1..27 {
+            let side = |by: i32| [0., -step, step][(n / by % 3) as usize];
+            let p = add(base, [side(1), side(3), side(9)]);
+            v.set_ev(e, w.f.origin, p)?;
+            if !stuck(v, w, e)? {
+                link(v, w, e)?;
+                free = true;
+                break 'found;
+            }
+        }
+    }
+    if !free {
+        v.set_ev(e, w.f.origin, base)?
+    }
+    v.set_ef(pusher, w.f.solid, solid)?;
+    Ok(free)
+}
 /// Moves a door, a lift or a train with everything on it and in its way. False when something could not give way.
 fn push(v: &mut impl Game, w: &mut World, e: i32, by: Vec3) -> Result<bool> {
-    let lo = add(v.ev(e, w.f.absmin)?, by);
-    let hi = add(v.ev(e, w.f.absmax)?, by);
     let from = v.ev(e, w.f.origin)?;
     v.set_ev(e, w.f.origin, add(from, by))?;
     link(v, w, e)?;
@@ -241,25 +283,41 @@ fn push(v: &mut impl Game, w: &mut World, e: i32, by: Vec3) -> Result<bool> {
         if !v.alive(b) || [PUSH, NONE, NOCLIP].iter().any(|&k| kind == k as f32) {
             continue;
         }
+        let fl = flags(v, w, b)?;
+        let riding = fl & ONGROUND != 0 && v.who(b, w.f.groundentity)? == e;
+        if !riding {
+            let (lo, hi) = (v.ev(e, w.f.absmin)?, v.ev(e, w.f.absmax)?);
+            let (a, c) = (v.ev(b, w.f.absmin)?, v.ev(b, w.f.absmax)?);
+            if (0..3).any(|i| a[i] >= hi[i] || c[i] <= lo[i]) {
+                continue;
+            }
+        }
+        let p = v.ev(b, w.f.origin)?;
         let solid = v.ef(e, w.f.solid)?;
         v.set_ef(e, w.f.solid, 0.)?;
         let was_stuck = stuck(v, w, b)?;
         v.set_ef(e, w.f.solid, solid)?;
-        if was_stuck {
+        // A player touching a wall or another player counts as stuck: freed by a hair, or the door would go through him.
+        let nudged = was_stuck
+            && b <= CLIENTS
+            && v.ef(b, w.f.solid)? == 3.
+            && (riding || reaches(v, w, e, b)?)
+            && nudge(v, w, e, b)?;
+        if was_stuck && !nudged {
             continue;
         }
-        let fl = flags(v, w, b)?;
-        if fl & ONGROUND == 0 || v.who(b, w.f.groundentity)? != e {
-            let (a, c) = (v.ev(b, w.f.absmin)?, v.ev(b, w.f.absmax)?);
-            if (0..3).any(|i| a[i] >= hi[i] || c[i] <= lo[i]) || !stuck(v, w, b)? {
-                continue;
-            }
+        let clear = !riding && !stuck(v, w, b)?;
+        if clear && !nudged {
+            continue;
         }
         if kind != WALK as f32 {
             set_flags(v, w, b, fl & !ONGROUND)?
         }
-        let p = v.ev(b, w.f.origin)?;
-        let there = add(p, by);
+        if clear {
+            moved.push((b, p)); // the nudge alone took him out of the way
+            continue;
+        }
+        let there = add(v.ev(b, w.f.origin)?, by);
         v.set_ev(b, w.f.origin, there)?;
         if !stuck(v, w, b)? {
             moved.push((b, p));
@@ -268,6 +326,9 @@ fn push(v: &mut impl Game, w: &mut World, e: i32, by: Vec3) -> Result<bool> {
         }
         v.set_ev(b, w.f.origin, sub(there, by))?;
         if !stuck(v, w, b)? {
+            if nudged {
+                moved.push((b, p))
+            }
             continue; // fine where it was
         }
         moved.push((b, p));
@@ -345,8 +406,10 @@ fn step(v: &mut impl Game, w: &mut World, e: i32) -> Result<()> {
             builtins::start_sound(v, w, e, 0, b"demon/dland2.wav", 255, 1.)?
         }
     }
-    think(v, w, e)?;
-    water(v, w, e)
+    if think(v, w, e)? {
+        water(v, w, e)?
+    }
+    Ok(())
 }
 fn toss(v: &mut impl Game, w: &mut World, e: i32) -> Result<()> {
     if !think(v, w, e)? {

@@ -132,7 +132,7 @@ fn safe_strafe_counts_as_the_server_does() {
             }
             let mut v = key;
             if least > 0 {
-                // MVDSV, SV_ApplySafestrafe
+                // ezquakesv, SV_ApplySafestrafe
                 if pending > 0 {
                     v = 0;
                     pending -= 1;

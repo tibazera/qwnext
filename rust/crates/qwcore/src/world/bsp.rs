@@ -164,7 +164,7 @@ pub struct Sight {
     vis: Vec<u8>,
     seen: Vec<bool>,
     from: Option<usize>,
-    /// On a plane is behind it, as MVDSV has it; the client takes it for the front.
+    /// On a plane is behind it, as ezquakesv has it; the client takes it for the front.
     behind: bool,
     /// Who hears whom, a bit for each leaf but the solid one; nothing when the map is too large for it.
     heard: Vec<u64>,
@@ -247,7 +247,7 @@ impl Sight {
             behind: true,
             ..Self::default()
         };
-        // MVDSV makes this table only for maps where it stays under a megabyte.
+        // ezquakesv makes this table only for maps where it stays under a megabyte.
         let (model, size) = lumps[14];
         let rooms = if size < 64 {
             0
@@ -337,7 +337,7 @@ impl Sight {
         self.from = None;
         self.seen = all
     }
-    /// Whether the box reaches a leaf of the last look. One that is in more than 16 always does, as in MVDSV.
+    /// Whether the box reaches a leaf of the last look. One that is in more than 16 always does, as in ezquakesv.
     pub fn touches(&self, min: [f32; 3], max: [f32; 3]) -> bool {
         if self.nodes.is_empty() {
             return true;
@@ -425,7 +425,7 @@ impl Sight {
         let mut bytes = self.vis[offset as usize..].iter();
         let mut seen = vec![false; self.lists.len()];
         let mut at = 1;
-        // The rows of MVDSV end with the last leaf that counts.
+        // The rows of ezquakesv end with the last leaf that counts.
         let end = if self.behind {
             self.rooms + 1
         } else {

@@ -1,9 +1,9 @@
-/* MVDSV itself, one step of a script at a time: what every step changed in the entities and the globals of the game.
+/* ezquakesv itself, one step of a script at a time: what every step changed in the entities and the globals of the game.
  * Arguments: the game directory (qw/qwprogs.dat, qw/maps/test.bsp, qw/server.cfg), the script and a port. See check_server.py. */
 #include "qwsvdef.h"
 
 extern void SV_PreRunCmd(void);
-extern void SV_RunCmd(usercmd_t *ucmd, qbool inside, qbool second);
+extern void SV_RunCmd(usercmd_t *ucmd, int sequence, qbool inside, qbool second);
 extern void SV_PostRunCmd(void);
 extern void SV_UpdateClientStats(client_t *client);
 extern void SV_Map(qbool now);
@@ -153,7 +153,7 @@ int main(int argc, char **argv) {
                 u.upmove = x[5];
                 u.buttons = x[6];
                 u.impulse = x[7];
-                SV_RunCmd(&u, false, false);
+                SV_RunCmd(&u, 0, false, false);
             }
             SV_PostRunCmd();
             sv_client->lastcmd = u;

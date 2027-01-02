@@ -107,15 +107,9 @@ fn dispatch(v: &mut Code, ctx: &mut Context<World>, n: i32) -> Result<()> {
             w.signon_write(&msg.bytes)
         }
         1 => {
-            // As AngleVectors: the angles and their sines cut to single numbers, one by one.
-            let [(sp, cp), (sy, cy), (sr, cr)] = v.v(a)?.map(|x| {
-                let x = f64::from((f64::from(x) * (PI * 2. / 360.)) as f32);
-                (x.sin() as f32, x.cos() as f32)
-            });
-            v.set_v(w.g.v_forward, [cp * cy, cp * sy, -sp])?;
-            let right = [-sr * sp * cy + cr * sy, -sr * sp * sy - cr * cy, -sr * cp];
+            let [forward, right, up] = qwcore::world::pmove::server_vectors(v.v(a)?);
+            v.set_v(w.g.v_forward, forward)?;
             v.set_v(w.g.v_right, right)?;
-            let up = [cr * sp * cy + sr * sy, cr * sp * sy - sr * cy, cr * cp];
             v.set_v(w.g.v_up, up)
         }
         7 => {

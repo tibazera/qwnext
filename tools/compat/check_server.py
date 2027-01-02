@@ -1,4 +1,4 @@
-"""Run one game in MVDSV and in the Rust server, step by step, and compare every entity and global after each step.
+"""Run one game in ezquakesv and in the Rust server, step by step, and compare every entity and global after each step.
 
 The game is a small QuakeC program assembled here: things that fall, bounce, fly, walk, push and think, told what to do by a
 random script. --map adds real maps; without them the map of boxes of check_move.py is used, in every format and liquid."""

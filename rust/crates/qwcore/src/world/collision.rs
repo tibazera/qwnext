@@ -386,6 +386,19 @@ impl Collision {
         found
     }
 
+    /// Whether the box of this model, and a unit around it, is out of reach of a player with the middle at `p`.
+    pub fn away(&self, ent: &Physent, p: &Vec3) -> bool {
+        usize::try_from(ent.model)
+            .ok()
+            .and_then(|m| self.bounds.get(m))
+            .is_some_and(|(mins, maxs)| {
+                (0..3).any(|k| {
+                    p[k] - 1.0 + PLAYER_MINS[k] > ent.origin[k] + maxs[k]
+                        || p[k] + 1.0 + PLAYER_MAXS[k] < ent.origin[k] + mins[k]
+                })
+            })
+    }
+
     /// Whether a player with the middle at `p` is inside this one.
     pub fn inside(&self, ent: &Physent, p: &Vec3) -> bool {
         let p = sub(p, &ent.origin);
@@ -495,7 +508,7 @@ impl Collision {
         w.trace
     }
 
-    /// MVDSV keeps the fraction even when the start is solid.
+    /// ezquakesv keeps the fraction even when the start is solid.
     pub fn trace_model(
         &self,
         model: usize,

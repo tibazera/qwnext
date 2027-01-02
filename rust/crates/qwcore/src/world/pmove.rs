@@ -151,6 +151,24 @@ fn narrow(x: f64) -> f32 {
     x as f32
 }
 
+/// `AngleVectors` of ezquakesv: forward, right and up. The angles and their sines are cut to single numbers, one by one.
+pub fn server_vectors(angles: Vec3) -> [Vec3; 3] {
+    let [(sp, cp), (sy, cy), (sr, cr)] = angles.map(|a| {
+        let a = f64::from(narrow(f64::from(a) * std::f64::consts::PI / 180.0));
+        (narrow(a.sin()), narrow(a.cos()))
+    });
+    let forward = [cp * cy, cp * sy, -sp];
+    if angles[2] == 0.0 {
+        return [forward, [sy, -cy, 0.0], [sp * cy, sp * sy, cp]];
+    }
+    let (right, up) = (-(sr * sp), cr * sp);
+    [
+        forward,
+        [right * cy + cr * sy, right * sy - cr * cy, -sr * cp],
+        [up * cy + sr * sy, up * sy - sr * cy, cr * cp],
+    ]
+}
+
 fn is_floor(normal: &Vec3) -> bool {
     f64::from(normal[2]) >= MIN_STEP_NORMAL
 }
@@ -187,7 +205,11 @@ impl Pm<'_> {
     }
 
     fn test_position(&self, p: &Vec3) -> bool {
-        !self.ents.iter().any(|ent| self.world.inside(ent, p))
+        !self.ents.iter().enumerate().any(|(i, ent)| {
+            // A hull can be solid outside the box of its model, where nothing is traced either.
+            let away = self.server() && i > 0 && self.world.away(ent, p);
+            !away && self.world.inside(ent, p)
+        })
     }
 
     fn server(&self) -> bool {
@@ -613,17 +635,14 @@ impl Pm<'_> {
             return 0;
         }
         let d = std::f32::consts::PI / 180.0;
-        let server = self.server();
-        let [(sp, cp), (sy, cy), (sr, cr)] = self.cmd.angles.map(|a| {
-            if server {
-                let a = narrow(f64::from(a) * (std::f64::consts::PI * 2.0 / 360.0));
-                (narrow(f64::from(a).sin()), narrow(f64::from(a).cos()))
-            } else {
-                ((a * d).sin(), (a * d).cos())
-            }
-        });
-        self.forward = [cp * cy, cp * sy, -sp];
-        self.right = [-sr * sp * cy + cr * sy, -sr * sp * sy - cr * cy, -sr * cp];
+        if self.server() {
+            [self.forward, self.right, _] = server_vectors(self.cmd.angles);
+        } else {
+            let [(sp, cp), (sy, cy), (sr, cr)] =
+                self.cmd.angles.map(|a| ((a * d).sin(), (a * d).cos()));
+            self.forward = [cp * cy, cp * sy, -sp];
+            self.right = [-sr * sp * cy + cr * sy, -sr * sp * sy - cr * cy, -sr * cp];
+        }
         self.nudge_position();
         self.categorize_position();
         if self.s.waterlevel == 2 && self.s.kind != PmType::Fly {
@@ -690,7 +709,7 @@ pub fn player_move(
     .run();
 }
 
-/// `PM_PlayerMove` as MVDSV does it, to the last bit: `touched` gets the physents run into, in order, and the answer
+/// `PM_PlayerMove` as ezquakesv does it, to the last bit: `touched` gets the physents run into, in order, and the answer
 /// is not 0 when something was in the way. A command above 50 ms is the caller's to split.
 pub fn server_move(
     world: &Collision,
