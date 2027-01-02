@@ -28,7 +28,7 @@ impl Extensions {
     }
 }
 
-#[derive(Debug, Default, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Usercmd {
     pub angles: [f32; 3],
     pub forward: i16,
@@ -36,6 +36,21 @@ pub struct Usercmd {
     pub up: i16,
     pub buttons: u8,
     pub impulse: u8,
+    /// -1 uses the send interval.
+    pub msec: i32,
+}
+impl Default for Usercmd {
+    fn default() -> Self {
+        Self {
+            angles: [0.; 3],
+            forward: 0,
+            side: 0,
+            up: 0,
+            buttons: 0,
+            impulse: 0,
+            msec: -1,
+        }
+    }
 }
 
 pub const FTE_TRANS: u32 = 0x8;

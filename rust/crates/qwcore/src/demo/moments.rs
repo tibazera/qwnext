@@ -89,6 +89,61 @@ pub struct Moments {
     pub deaths: Vec<(f64, Death)>,
     pub moments: Vec<Moment>,
 }
+#[derive(Debug, Default, PartialEq)]
+pub struct PlayerTally {
+    pub took: [usize; 13],
+    pub quads: usize,
+    pub pents: usize,
+    pub rings: usize,
+    pub deaths: usize,
+    pub frags: usize,
+    pub life_frags: usize,
+    pub life: f64,
+    pub usual_life: f64,
+    pub usual_frags: f64,
+}
+pub fn tally_of(all: &Moments, who: &str, now: f64) -> PlayerTally {
+    let mut t = PlayerTally::default();
+    for k in &all.taken {
+        if k.time <= now
+            && k.who == who
+            && let Some(count) = t.took.get_mut(k.item)
+        {
+            *count += 1;
+        }
+    }
+    for m in &all.moments {
+        if m.time <= now && m.who == who {
+            match m.kind {
+                'q' => t.quads += 1,
+                'p' => t.pents += 1,
+                'r' => t.rings += 1,
+                _ => {}
+            }
+        }
+    }
+    let mut born = 0.;
+    for &(time, ref d) in &all.deaths {
+        if time > now {
+            break;
+        }
+        if d.victim == who {
+            t.deaths += 1;
+            t.life_frags = 0;
+            born = time;
+        } else if d.killer == who && !d.suicide && !d.teamkill {
+            t.frags += 1;
+            t.life_frags += 1;
+        }
+    }
+    t.life = (now - born).max(0.);
+    if t.deaths != 0 {
+        t.usual_life = born / t.deaths as f64;
+        t.usual_frags = (t.frags - t.life_frags) as f64 / t.deaths as f64;
+    }
+    t
+}
+
 struct Run {
     who: String,
     from: f64,

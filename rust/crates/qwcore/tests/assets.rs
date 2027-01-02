@@ -301,5 +301,84 @@ fn vfs_containment_and_any_case() {
 
     let vfs = Vfs::new(&root, "");
     assert!(vfs.read("../outside.txt", false, 0).is_none());
+    assert!(vfs.read("invalid\0name", false, 0).is_none());
     let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn art_release_and_legacy_paths() {
+    use qwcore::fs::{ART_PACKS, utf8_path};
+    let pack = &ART_PACKS[2];
+    assert_eq!(
+        (pack.name, pack.size),
+        ("qwnext-complementos-r1.zip", 868_330_197)
+    );
+    assert_eq!(
+        pack.sha256,
+        "0fd39f453b9a7c56a793797d296fc4652ffa5bb3b9f8276a65019e8c0c41f110"
+    );
+    assert_eq!(utf8_path(b"caf\xc3\xa9"), std::path::Path::new("caf\u{e9}"));
+    #[cfg(windows)]
+    assert_eq!(utf8_path(b"caf\xe9"), std::path::Path::new("caf\u{e9}"));
+    #[cfg(unix)]
+    assert_eq!(
+        utf8_path(b"caf\xe9").as_os_str().as_encoded_bytes(),
+        b"caf\xe9"
+    );
+}
+#[test]
+fn bsp2_sight_validates_children_and_decodes_leaf_bits() {
+    use qwcore::world::bsp::Sight;
+    let mut b = vec![0; 124];
+    b[..4].copy_from_slice(b"BSP2");
+    let mut lump = |i: usize, words: &[i32]| {
+        let at = b.len() as u32;
+        b[4 + i * 8..8 + i * 8].copy_from_slice(&at.to_le_bytes());
+        b[8 + i * 8..12 + i * 8].copy_from_slice(&(words.len() as u32 * 4).to_le_bytes());
+        b.extend(words.iter().flat_map(|n| n.to_le_bytes()));
+    };
+    lump(1, &[0x3f800000, 0, 0, 0, 0]);
+    lump(4, &[0x0201]);
+    lump(5, &[0, -2, -3, 0, 0, 0, 0, 0, 0, 0, 0]);
+    let mut leaves = [0; 33];
+    leaves[1] = -1;
+    leaves[23] = 1;
+    lump(10, &leaves);
+    let mut s = Sight::load(&b).unwrap();
+    let (left, right, half) = ([-100., 0., 0.], [100., 0., 0.], [50.; 3]);
+    assert!(s.sees(left, half));
+    s.look(right);
+    assert!(s.sees(right, half) && !s.sees(left, half) && s.sees(left, [150., 50., 50.]));
+    s.look(left);
+    assert!(!s.sees(right, half) && s.sees(left, half));
+    b[144..148].fill(0);
+    let mut bad = Sight::load(&b).unwrap();
+    bad.look(right);
+    assert!(bad.sees(left, half));
+    b[145] = 1;
+    let mut zeros = Sight::load(&b).unwrap();
+    zeros.look(right);
+    assert!(!zeros.sees(right, half));
+    b[152..156].fill(0);
+    assert!(Sight::load(&b).is_none());
+    assert!(Sight::load(&b[..123]).is_none());
+}
+#[test]
+fn translating_an_open_mesh_preserves_normals() {
+    use qwcore::world::mdl::{MdlModel, MdlVertex};
+    let normal = |z| {
+        let mut m = MdlModel {
+            verts_per_pose: 3,
+            poses: [[0., 0., z], [1., 0., z], [0., 1., z]]
+                .map(|pos| MdlVertex {
+                    pos,
+                    ..MdlVertex::default()
+                })
+                .to_vec(),
+            ..MdlModel::default()
+        };
+        weld(&mut m);
+        m.poses[0].normal
+    };
+    assert_eq!(normal(-12.), normal(12.));
 }

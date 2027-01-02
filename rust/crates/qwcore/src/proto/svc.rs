@@ -152,7 +152,18 @@ pub enum Download {
     },
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct TeamInfo {
+    pub when: f64,
+    pub at: [f32; 3],
+    pub health: i32,
+    pub armor: i32,
+    pub items: i32,
+    pub counts: [i32; 4],
+    pub nick: Vec<u8>,
+}
 pub struct Parser {
+    pub team_info: [Option<TeamInfo>; MAX_CLIENTS],
     pub stats_of: Option<usize>,
     pub watched: Option<usize>,
     pub player_stats: [[i32; 32]; MAX_CLIENTS],
@@ -177,6 +188,7 @@ pub struct Parser {
     pub baselines: Vec<Entity>,
     pub statics: Vec<Entity>,
     pub models: Vec<Vec<u8>>,
+    pub all_models: bool,
     pub sounds: Vec<Vec<u8>>,
     pub player_model: usize,
     /// No extensions advertised by default while the decoder is incomplete.
@@ -197,6 +209,7 @@ pub struct Parser {
 impl Default for Parser {
     fn default() -> Self {
         Self {
+            team_info: std::array::from_fn(|_| None),
             stats_of: None,
             watched: None,
             player_stats: [[0; 32]; MAX_CLIENTS],
@@ -224,6 +237,7 @@ impl Default for Parser {
             baselines: vec![Entity::default(); protocol::MAX_EDICTS],
             statics: Vec::new(),
             models: vec![Vec::new()],
+            all_models: false,
             sounds: vec![Vec::new()],
             player_model: 0,
             offered: Extensions::default(),
@@ -243,6 +257,56 @@ impl Default for Parser {
     }
 }
 impl Parser {
+    pub fn read_team_info(&mut self, line: &[u8]) -> bool {
+        let mut pieces = line.splitn(3, |&b| b == b'"');
+        let (Some(head), Some(nick), Some(tail)) = (pieces.next(), pieces.next(), pieces.next())
+        else {
+            return false;
+        };
+        let Ok(head) = std::str::from_utf8(head) else {
+            return false;
+        };
+        let mut words = head.split_ascii_whitespace();
+        if words.next() != Some("//tinfo") {
+            return false;
+        }
+        let mut next = || words.next().unwrap_or_default();
+        let (Ok(slot), Ok(x), Ok(y), Ok(z), Ok(health), Ok(armor), Ok(items)) = (
+            next().parse::<usize>(),
+            next().parse(),
+            next().parse(),
+            next().parse(),
+            next().parse(),
+            next().parse(),
+            next().parse(),
+        ) else {
+            return false;
+        };
+        if slot >= MAX_CLIENTS || words.next().is_some() {
+            return false;
+        }
+        let mut counts = [0; 4];
+        for (count, word) in counts.iter_mut().zip(
+            tail.split(u8::is_ascii_whitespace)
+                .filter(|w| !w.is_empty()),
+        ) {
+            let Some(value) = std::str::from_utf8(word).ok().and_then(|s| s.parse().ok()) else {
+                break;
+            };
+            *count = value;
+        }
+        self.team_info[slot] = Some(TeamInfo {
+            when: self.now,
+            at: [x, y, z],
+            health,
+            armor,
+            items,
+            counts,
+            nick: super::plain_name(&nick[..nick.len().min(32)]),
+        });
+        true
+    }
+
     pub fn set_serverinfo(&mut self, mut info: &[u8]) {
         if info.len() >= 2 && info.first() == Some(&b'"') && info.last() == Some(&b'"') {
             info = &info[1..info.len() - 1];
@@ -489,6 +553,9 @@ impl Parser {
             list[index] = name;
         }
         let next = usize::from(r.u8()?);
+        if models {
+            self.all_models = next == 0;
+        }
         Ok(Event::ListDone {
             models,
             next: if next == 0 {
@@ -628,6 +695,8 @@ impl Parser {
                     self.stat_texts.clear();
                     self.intermission = None;
                     self.models = vec![Vec::new()];
+                    self.all_models = false;
+                    self.team_info.fill(None);
                     self.sounds = vec![Vec::new()];
                     self.player_model = 0;
                     self.server = Some(data.clone());

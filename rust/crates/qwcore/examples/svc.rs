@@ -59,11 +59,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         let entities = &p.frames[1].entities;
         println!(
-            "ok {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+            "ok {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
             p.stats[0],
             p.frags[0],
             u8::from(p.paused),
             p.models.len(),
+            u8::from(p.all_models),
             p.sounds.len(),
             p.server.as_ref().map_or(0, |s| s.servercount),
             p.valid_sequence,

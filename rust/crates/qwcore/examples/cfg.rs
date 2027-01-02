@@ -37,6 +37,11 @@ teambottomcolor -1
 bind w \"+forward\"
 alias myshot \"impulse 7\"
 exec other.cfg
+mvd_status 1
+cl_hudswap 1
+volume 1e999
+vid_vsync nan
+gl_gamma 0x1.8p-1
 unknown_cvar 42
 ";
     let imp = import_ez_cfg(ez, &["+forward".to_string(), "impulse".to_string()]);
@@ -69,4 +74,30 @@ unknown_cvar 42
         Settings::colors_text(s.team_color),
         s.binds.get("f").map(String::as_str).unwrap_or("")
     );
+
+    let cast = Settings::parse(
+        "r_lowlatency 2\nweapon_skin ng moderno-ouro\nmodel_art armor new\nbind_broadcast j autotrack\n",
+    );
+    println!(
+        "cast\t{}\t{}\t{}\t{}\t{}",
+        cast.low_latency,
+        cast.weapon_skins.get("ng").map_or("", String::as_str),
+        cast.model_art.get("armor").copied().unwrap_or(-1),
+        cast.cast_line("j"),
+        cast.cast_line("a")
+    );
+    for pattern in [
+        "^(dm2|dm3)$",
+        "e1m2|dm[23]",
+        "^d{1,3}m\\d$",
+        "(?=dm)dm3",
+        "(?!dm)dm3",
+        "(dm)\\1",
+        "(",
+        "[^a-z]+$",
+        "(a+)+$",
+    ] {
+        let words = ["if", "dm3", "=~", pattern, "then", "yes", "else", "no"].map(str::to_owned);
+        println!("regex\t{}", if_command(&words).as_deref().unwrap_or("-"));
+    }
 }

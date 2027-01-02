@@ -20,7 +20,7 @@ static void play(const std::string& label,DemoPlayer& d){
 int main(int argc,char**argv){
     if(argc!=2) { return 2; }
     std::cout<<std::fixed<<std::setprecision(3);const std::filesystem::path root=argv[1];
-    for(const char*name:{"fixture.qwd","fixture.mvd","gzip.mvd","cut.qwd","cut.mvd"}){DemoPlayer d((root/name).string());play(name,d);}
+    for(const char*name:{"fixture.qwd","wide.qwd","fixture.mvd",".MVD","gzip.mvd","cut.qwd","cut.mvd"}){DemoPlayer d((root/name).string());play(name,d);}
     std::ifstream stream(root/"fixture.mvd",std::ios::binary);std::vector<uint8_t>bytes((std::istreambuf_iterator<char>(stream)),{});
     DemoPlayer live(std::make_unique<QtvStream>(bytes),1);play("qtv",live);
     const auto recorded=(root/"recorded.qwd").string();QwdWriter writer(recorded);writer.set(0,1,2);Usercmd cmd;cmd.angles[0]=10;cmd.angles[1]=20;cmd.angles[2]=30;cmd.forward=1;cmd.side=-2;cmd.up=3;cmd.buttons=3;cmd.impulse=7;writer.cmd(.05f,10,cmd);writer.finish(.5f);

@@ -126,6 +126,32 @@ impl Writer {
     }
 }
 
+pub fn plain_name(mut s: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(s.len());
+    let empty = s.is_empty();
+    while let Some(&c) = s.first() {
+        let skip = match s {
+            [a, b, r, g, blue, ..]
+                if a & 127 == b'&'
+                    && b & 127 == b'c'
+                    && [r, g, blue].iter().all(|&&v| (v & 127).is_ascii_hexdigit()) =>
+            {
+                5
+            }
+            [a, b, ..] if a & 127 == b'&' && b & 127 == b'r' => 2,
+            _ => {
+                out.push(c);
+                1
+            }
+        };
+        s = &s[skip..];
+    }
+    if !empty && out.is_empty() {
+        out.extend_from_slice(b"unnamed");
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

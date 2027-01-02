@@ -703,6 +703,13 @@ fn find_normals(m: &mut MdlModel) {
     while p + n <= m.poses.len() {
         sum.fill([0.0; 3]);
         let mut volume = 0.0f64;
+        // An open mesh can change winding relative to the origin as it moves.
+        let mut mid = [0.0; 3];
+        for v in &m.poses[p..p + n] {
+            for (x, c) in mid.iter_mut().zip(v.pos) {
+                *x += f64::from(c) / n as f64;
+            }
+        }
         let mut t = 0usize;
         while t + 2 < m.indices.len() {
             let ia = m.indices[t] as usize;
@@ -718,9 +725,9 @@ fn find_normals(m: &mut MdlModel) {
                 u[2] * v[0] - u[0] * v[2],
                 u[0] * v[1] - u[1] * v[0],
             ];
-            volume += f64::from(a[0]) * f64::from(cross[0])
-                + f64::from(a[1]) * f64::from(cross[1])
-                + f64::from(a[2]) * f64::from(cross[2]);
+            volume += (f64::from(a[0]) - mid[0]) * f64::from(cross[0])
+                + (f64::from(a[1]) - mid[1]) * f64::from(cross[1])
+                + (f64::from(a[2]) - mid[2]) * f64::from(cross[2]);
             for q in [ia, ib, ic] {
                 let s = &mut sum[place[q]];
                 s[0] += cross[0];

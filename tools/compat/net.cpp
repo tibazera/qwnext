@@ -23,7 +23,7 @@ int main() {
     qw::MsgWriter reply; reply.s32(static_cast<int32_t>(0x80000005u)); reply.s32(static_cast<int32_t>(0x80000002u)); size_t offset = 0;
     std::cout << "process " << channel.process(reply.buf.data(), reply.buf.size(), offset) << ' ' << offset << ' ' << channel.dropped() << '\n';
     std::cout << "duplicate " << channel.process(reply.buf.data(), reply.buf.size(), offset) << '\n'; hex(channel.transmit({3}));
-    for (const std::string& body : {std::string("\\hostname\\local\\map\\dm6\\maxclients\\4\\teamplay\\2\n1 12 10 15 \"player\" \"skin\" 4 13 \"red\"\n2 S 5 20 \"\\s\\spec\" \"skin\" 0 0\n"), std::string("\\hostname\\") + char(0xe1) + char(0xe2) + char(0xe3) + "\\maxclients\\4\n"}) {
+    for (const std::string& body : {std::string("\\hostname\\local\\map\\dm6\\maxclients\\4\\teamplay\\2\n1 12 10 15 \"&cf00player&r\" \"skin\" 4 13 \"red\"\n2 S 5 20 \"\\s\\&cfa0\" \"skin\" 0 0\n"), std::string("\\hostname\\") + char(0xe1) + char(0xe2) + char(0xe3) + "\\maxclients\\4\n"}) {
         std::string wire = "\xff\xff\xff\xffn" + body; qw::ServerInfo s;
         const bool ok = qw::parseStatusReply(reinterpret_cast<const uint8_t*>(wire.data()), wire.size(), s);
         std::cout << "status " << ok << '|' << s.name << '|' << s.map << '|' << s.mode << '|' << s.players << '|' << s.maxPlayers << '|' << s.roster << '|' << s.pingMs << '\n';

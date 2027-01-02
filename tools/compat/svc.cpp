@@ -18,7 +18,7 @@ int main() {
         catch (const std::exception&) { std::cout << "error\n"; continue; }
         const auto& entities = p.frames[1].entities;
         std::cout << "ok " << p.stats[0] << ' ' << p.players[0].frags << ' ' << p.paused << ' '
-            << p.models.size() << ' ' << p.sounds.size() << ' ' << p.servercount << ' '
+            << p.models.size() << ' ' << p.allModels << ' ' << p.sounds.size() << ' ' << p.servercount << ' '
             << p.validSequence << ' ' << entities.size() << ' '
             << (entities.empty() ? 0 : entities[0].modelindex) << ' '
             << (entities.empty() ? 0 : bits(entities[0].origin[0])) << ' '

@@ -122,7 +122,7 @@ pub struct Settings {
     pub fullscreen: bool,
     pub show_hud: bool,
     pub vsync: bool,
-    pub low_latency: bool,
+    pub low_latency: i32,
     pub fov: i32,
     pub render_scale: i32,
     pub no_skins: bool,
@@ -195,6 +195,7 @@ pub struct Settings {
     pub aliases: BTreeMap<String, String>,
     pub info: BTreeMap<String, String>,
     pub vars: Vars,
+    pub cast_binds: BTreeMap<String, String>,
     pub binds: BTreeMap<String, String>,
     pub module: BTreeMap<String, String>,
 }
@@ -240,7 +241,7 @@ impl Default for Settings {
             fullscreen: false,
             show_hud: true,
             vsync: false,
-            low_latency: true,
+            low_latency: 1,
             fov: 90,
             render_scale: 100,
             no_skins: false,
@@ -314,6 +315,7 @@ impl Default for Settings {
             info: BTreeMap::new(),
             vars: Vars::default(),
             binds: BTreeMap::new(),
+            cast_binds: BTreeMap::new(),
             module,
         }
     }
@@ -585,6 +587,155 @@ impl Settings {
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
     }
 
+    pub const CAST_ACTIONS: &[(&str, &str, &str)] = &[
+        ("Player 1", "viewer_cam 1", "1"),
+        ("Player 2", "viewer_cam 2", "2"),
+        ("Player 3", "viewer_cam 3", "3"),
+        ("Player 4", "viewer_cam 4", "4"),
+        ("Player 5", "viewer_cam 5", "5"),
+        ("Player 6", "viewer_cam 6", "6"),
+        ("Player 7", "viewer_cam 7", "7"),
+        ("Player 8", "viewer_cam 8", "8"),
+        ("Next player", "track next", "e"),
+        ("Previous player", "track prev", "q"),
+        ("Who killed this player", "trackkiller", "k"),
+        ("Automatic camera", "autotrack", "a"),
+        ("Automatic, with split", "viewer_auto", "s"),
+        ("Free camera", "track off", "f"),
+        ("One view", "viewer_split off", "z"),
+        ("Two views", "viewer_split 2", "x"),
+        ("Four, both teams", "viewer_split mix", "c"),
+        ("Team 1", "viewer_split a", "v"),
+        ("Team 2", "viewer_split b", "b"),
+        ("Broadcast HUD", "viewer_broadcast", "h"),
+        ("Small map", "viewer_hud map", "m"),
+        ("Through walls", "toggle gl_spec_xray", "w"),
+        ("Scoreboard (hold)", "+showscores", "tab"),
+        ("Pause", "viewer_pause", "p"),
+        ("Previous kill", "demo_jump_kill back", "j"),
+        ("Next kill", "demo_jump_kill", "l"),
+        ("Screenshot", "screenshot", "f12"),
+    ];
+    pub fn cast_line(&self, key: &str) -> &str {
+        if let Some(line) = self.cast_binds.get(key) {
+            return line;
+        }
+        for &(_, cmd, k) in Self::CAST_ACTIONS {
+            if key == k {
+                return if self.cast_keys(cmd) == key { cmd } else { "" };
+            }
+        }
+        self.binds
+            .get(key)
+            .map(String::as_str)
+            .filter(|line| {
+                matches!(
+                    *line,
+                    "screenshot" | "toggleconsole" | "togglemenu" | "+showscores"
+                )
+            })
+            .unwrap_or_default()
+    }
+    pub fn cast_keys(&self, cmd: &str) -> String {
+        let keys: Vec<_> = self
+            .cast_binds
+            .iter()
+            .filter(|(_, line)| *line == cmd)
+            .map(|(k, _)| k.as_str())
+            .collect();
+        if keys.is_empty() {
+            for &(_, line, key) in Self::CAST_ACTIONS {
+                if cmd == line && !self.cast_binds.contains_key(key) {
+                    return key.into();
+                }
+            }
+        }
+        keys.join(", ")
+    }
+    pub fn bind_cast(&mut self, cmd: &str, key: &str) {
+        self.cast_binds.retain(|_, line| line != cmd);
+        if !key.is_empty() {
+            self.cast_binds.insert(key.into(), cmd.into());
+            return;
+        }
+        for &(_, line, k) in Self::CAST_ACTIONS {
+            if line == cmd {
+                self.cast_binds.entry(k.into()).or_default();
+            }
+        }
+    }
+    pub fn set_new_art(&mut self, key: &str, value: &str) -> bool {
+        let art = match key {
+            "r_newart_world" => &mut self.new_world,
+            "r_newart_weapons" => &mut self.new_weapons,
+            "r_newart_items" => &mut self.new_items,
+            "r_newart_players" => &mut self.new_players,
+            _ => return false,
+        };
+        *art = match value {
+            "2" => 1,
+            "5" if matches!(key, "r_newart_world" | "r_newart_players") => 1,
+            "6" if key == "r_newart_world" => 6,
+            "0" | "1" | "3" | "4" | "5" => i32::from(value.as_bytes()[0] - b'0'),
+            _ => return false,
+        };
+        true
+    }
+    fn skin_id(id: &str) -> bool {
+        (1..=24).contains(&id.len())
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
+    }
+    pub fn set_weapon_skin(&mut self, text: &str) -> bool {
+        let Some((weapon, id)) = text.split_once(' ') else {
+            return false;
+        };
+        if !Self::skin_id(id)
+            || !matches!(
+                weapon,
+                "axe" | "sg" | "ssg" | "ng" | "sng" | "gl" | "rl" | "lg"
+            )
+        {
+            return false;
+        }
+        let id = match id {
+            "qwnext" => {
+                self.weapon_skins.remove(weapon);
+                return true;
+            }
+            "moderno-ouro" => "moderno",
+            "new" => "remastered",
+            _ => id,
+        };
+        self.weapon_skins.insert(weapon.into(), id.into());
+        true
+    }
+    pub fn set_model_art(&mut self, text: &str) -> bool {
+        let Some((model, id)) = text.split_once(' ') else {
+            return false;
+        };
+        if !Self::skin_id(model) {
+            return false;
+        }
+        let art = match id {
+            "off" => {
+                self.model_art.remove(model);
+                return true;
+            }
+            "quake" => 0,
+            "new" | "remastered" => 1,
+            "nquake" => 3,
+            "camquake" => 4,
+            "faithful" => 5,
+            _ => return false,
+        };
+        self.model_art.insert(model.into(), art);
+        true
+    }
+    pub fn bare_hud(value: &str) -> bool {
+        matches!(value, "arena" | "edge" | "core")
+    }
     pub fn default_binds() -> BTreeMap<&'static str, &'static str> {
         BTreeMap::from([
             ("w", "+forward"),
@@ -745,7 +896,9 @@ impl Settings {
                     s.bloom = value == "1";
                     saw_bloom = true;
                 }
-                "r_lowlatency" if value == "0" || value == "1" => s.low_latency = value == "1",
+                "r_lowlatency" if matches!(value, "0" | "1" | "2") => {
+                    s.low_latency = i32::from(value.as_bytes()[0] - b'0')
+                }
                 "r_fsr" if matches!(value, "0" | "1" | "2" | "3") => {
                     s.fsr = value.parse().unwrap_or(1);
                 }
@@ -785,16 +938,14 @@ impl Settings {
                 "cl_bob" => s.view_bob = bob_size(value),
                 "cl_nolerp" => s.no_lerp = value.parse::<f64>().unwrap_or(0.0) != 0.0,
                 "cl_fakeshaft" => {
-                    if let Ok(f) = value.parse::<f32>()
-                        && (0.0..=1.0).contains(&f)
-                    {
+                    let f = super::number::real_of(value);
+                    if (0.0..=1.0).contains(&f) {
                         s.fake_shaft = f;
                     }
                 }
                 "r_drawviewmodel" => {
-                    if let Ok(f) = value.parse::<f32>()
-                        && (0.0..=1.0).contains(&f)
-                    {
+                    let f = super::number::real_of(value);
+                    if (0.0..=1.0).contains(&f) {
                         s.draw_view_model = f;
                     }
                 }
@@ -842,14 +993,13 @@ impl Settings {
                     }
                 }
                 "crosshairsize" => {
-                    if let Ok(f) = value.parse::<f32>() {
-                        if !value.contains('.') {
-                            if (1.0..=4.0).contains(&f) {
-                                s.cross_size = f / 2.0;
-                            }
-                        } else if (0.1..=20.0).contains(&f) {
-                            s.cross_size = f;
+                    let f = super::number::real_of(value);
+                    if !value.contains('.') {
+                        if (1.0..=4.0).contains(&f) {
+                            s.cross_size = f / 2.0;
                         }
+                    } else if (0.1..=20.0).contains(&f) {
+                        s.cross_size = f;
                     }
                 }
                 "volume" => {
@@ -882,10 +1032,11 @@ impl Settings {
                 }
                 "language" if value == "en" || value == "pt-BR" => s.language = value.to_string(),
                 "hud_style"
-                    if matches!(
-                        value,
-                        "placas" | "league" | "simples" | "original" | "ezquake"
-                    ) =>
+                    if Self::bare_hud(value)
+                        || matches!(
+                            value,
+                            "remaster" | "placas" | "league" | "simples" | "original" | "ezquake"
+                        ) =>
                 {
                     s.hud_style = value.to_string();
                 }
@@ -916,24 +1067,18 @@ impl Settings {
                 "ruleset" if matches!(value, "default" | "smackdown" | "thunderdome" | "qcon") => {
                     s.ruleset = value.to_string();
                 }
-                "r_newart_world" | "r_newart_weapons" | "r_newart_items" | "r_newart_players"
-                    if matches!(value, "0" | "1" | "2") =>
-                {
-                    let n = value.parse().unwrap_or(1);
-                    match key {
-                        "r_newart_world" => s.new_world = n,
-                        "r_newart_weapons" => s.new_weapons = n,
-                        "r_newart_items" => s.new_items = n,
-                        _ => s.new_players = n,
-                    }
+                "weapon_skin" => {
+                    s.set_weapon_skin(value);
+                }
+                "model_art" => {
+                    s.set_model_art(value);
+                }
+                "r_newart_world" | "r_newart_weapons" | "r_newart_items" | "r_newart_players" => {
+                    s.set_new_art(key, value);
                 }
                 "gl_simpleitems" => s.simple_items = value.parse::<f64>().unwrap_or(0.0) != 0.0,
                 "gl_simpleitems_size" => {
-                    if let Ok(v) = value.parse::<f32>()
-                        && v.is_finite()
-                    {
-                        s.simple_size = v.clamp(1.0, 16.0);
-                    }
+                    s.simple_size = super::number::real_of(value).clamp(1., 16.)
                 }
                 "scr_autoid"
                     if value.len() == 1 && (b'0'..=b'6').contains(&value.as_bytes()[0]) =>
@@ -983,14 +1128,23 @@ impl Settings {
                     let words = Console::split(&format!("msg_trigger {value}"));
                     s.set_trigger(&words);
                 }
-                "bind" => {
+                "bind" | "bind_broadcast" => {
                     let (k_raw, line) = match value.split_once(' ') {
                         Some((a, b)) => (a, b),
                         None => (value, ""),
                     };
                     if let Some(k) = Self::key_name(k_raw) {
-                        let stored = if line.trim().is_empty() { "" } else { line };
-                        s.binds.insert(k, stored.to_string());
+                        let stored = if line.trim_start_matches(' ').is_empty() {
+                            ""
+                        } else {
+                            line
+                        };
+                        let binds = if key == "bind" {
+                            &mut s.binds
+                        } else {
+                            &mut s.cast_binds
+                        };
+                        binds.insert(k, stored.into());
                     }
                 }
                 _ => {
@@ -1082,7 +1236,7 @@ impl Settings {
             self.particles,
             b(self.bloom),
             self.fsr,
-            b(self.low_latency),
+            self.low_latency,
             self.msaa,
             self.anisotropy,
             pct(self.water_alpha),
@@ -1116,6 +1270,19 @@ impl Settings {
             self.hud_style,
             self.charset,
         ));
+        for (weapon, id) in &self.weapon_skins {
+            out.push_str(&format!("weapon_skin {weapon} {id}\n"));
+        }
+        for (model, art) in &self.model_art {
+            let name = match art {
+                0 => "quake",
+                1 => "remastered",
+                3 => "nquake",
+                5 => "faithful",
+                _ => "camquake",
+            };
+            out.push_str(&format!("model_art {model} {name}\n"));
+        }
         for (k, v) in &self.module {
             out.push_str(&format!("{k} {v}\n"));
         }
@@ -1136,6 +1303,9 @@ impl Settings {
         }
         for (k, line) in &self.binds {
             out.push_str(&format!("bind {k} {line}\n"));
+        }
+        for (k, line) in &self.cast_binds {
+            out.push_str(&format!("bind_broadcast {k} {line}\n"));
         }
         for a in &self.favourites {
             out.push_str(&format!("fav_server {a}\n"));
@@ -1168,7 +1338,7 @@ impl Settings {
 
     pub fn cfg_part(line: &str) -> usize {
         const WHERE: &[(&str, &[&str])] = &[
-            ("keys", &["bind"]),
+            ("keys", &["bind", "bind_broadcast", "viewer_keys"]),
             ("scripts", &["alias", "msg_trigger"]),
             ("servers", &["fav_server"]),
             (
@@ -1233,10 +1403,14 @@ impl Settings {
                     "r_msaa",
                     "r_anisotropy",
                     "r_lowlatency",
+                    "r_texturecache",
                 ],
             ),
             ("crosshair", &["crosshair*"]),
-            ("hud", &["hud*", "scr_autoid*", "scr_clock*", "show_*"]),
+            (
+                "hud",
+                &["hud*", "r_tracker*", "scr_autoid*", "scr_clock*", "show_*"],
+            ),
             (
                 "colors",
                 &[
@@ -1253,6 +1427,8 @@ impl Settings {
             (
                 "world",
                 &[
+                    "weapon_skin",
+                    "model_art",
                     "r_newart*",
                     "gl_simpleitems*",
                     "r_drawviewmodel*",
@@ -1263,7 +1439,17 @@ impl Settings {
                     "cl_nolerp",
                 ],
             ),
-            ("effects", &["r_*", "v_*", "cl_bob*", "cl_fakeshaft*"]),
+            ("match", &["demo_mvdz", "mvd_*"]),
+            (
+                "effects",
+                &[
+                    "gl_powerupshells*",
+                    "r_*",
+                    "v_*",
+                    "cl_bob*",
+                    "cl_fakeshaft*",
+                ],
+            ),
             ("sound", &["volume", "s_*", "sys_inactivesound"]),
             (
                 "interface",
@@ -1277,7 +1463,7 @@ impl Settings {
                     "_con_*",
                 ],
             ),
-            ("chat", &["tp_*", "loc_name_*"]),
+            ("chat", &["tp_*", "loc_name_*", "ignore_*", "cl_say*"]),
         ];
         let mut iter = line.split_whitespace();
         let mut key = iter.next().unwrap_or("");

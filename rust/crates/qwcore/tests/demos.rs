@@ -74,6 +74,7 @@ fn qwd_layout_roundtrip_and_cut_records() {
         up: -1,
         buttons: 3,
         impulse: 7,
+        ..Usercmd::default()
     };
     let mut w = QwdWriter::new(Vec::new());
     w.set(1.0, 4, 9).unwrap();
@@ -505,4 +506,98 @@ fn status_search_finds_state_on_the_last_demo_timestamp() {
             .seek_status(&search, 1.0, &AtomicBool::new(false))
             .unwrap()
     );
+}
+
+#[test]
+fn unez_commands_keep_alignment_and_prefer_classic_when_ambiguous() {
+    assert_eq!(Usercmd::default().msec, -1);
+    let mut w = QwdWriter::new(Vec::new());
+    // At time zero the start of the second classic command also resembles a header at offset 40.
+    for time in [0., 0.5] {
+        w.command(
+            time,
+            7,
+            Usercmd {
+                angles: [12., -77., 90.],
+                msec: 3,
+                ..Usercmd::default()
+            },
+        )
+        .unwrap();
+    }
+    let classic = w.finish(12.).unwrap();
+    let mut wide = classic.clone();
+    for offset in [41 + 5 + 24, 5 + 24] {
+        wide.splice(offset..offset, [1, 2, 3, 4]);
+    }
+    let mut a = QwdReader::new(classic.as_slice());
+    let mut b = QwdReader::new(wide.as_slice());
+    for _ in 0..4 {
+        assert_eq!(a.next_record().unwrap(), b.next_record().unwrap());
+    }
+    let mut short = QwdReader::new(&classic[..41]);
+    assert!(matches!(
+        short.next_record().unwrap().unwrap().kind,
+        Kind::Command { msec: 7, .. }
+    ));
+}
+#[test]
+fn demo_accepts_recorded_extensions_and_strips_qtv_colors() {
+    use qwcore::proto::protocol::{FTE, FTE_CSQC, MVD_EZCSQC, MVD1};
+    let mut sv = server(true);
+    sv.splice(
+        1..1,
+        [FTE, FTE_CSQC, MVD1, MVD_EZCSQC]
+            .into_iter()
+            .flat_map(u32::to_le_bytes),
+    );
+    sv.extend_from_slice(b"\x09//qul 1 3 \"&cfffana&r\"\n\0");
+    let mut d = DemoPlayer::from_mvd(record(0, 6, &sv));
+    d.advance(0.).unwrap();
+    assert_eq!(d.qtv_users[&3], b"ana");
+    assert_eq!(d.parser.extensions().fte, FTE_CSQC);
+    assert_eq!(d.parser.extensions().mvd1, MVD_EZCSQC);
+}
+#[test]
+fn player_tally_uses_finished_lives_for_averages() {
+    use qwcore::demo::moments::{Moment, Moments, Taken, tally_of};
+    let mut d = Moments::default();
+    for (time, who, item) in [(5., "a", 11), (6., "b", 11), (70., "a", 11), (80., "a", 12)] {
+        d.taken.push(Taken {
+            time,
+            who: who.into(),
+            item,
+        });
+    }
+    for (time, killer, victim) in [
+        (10., "a", "b"),
+        (20., "b", "a"),
+        (30., "a", "b"),
+        (60., "", "a"),
+        (90., "a", "b"),
+    ] {
+        d.deaths.push((
+            time,
+            Death {
+                killer: killer.into(),
+                victim: victim.into(),
+                suicide: killer.is_empty(),
+                ..Death::default()
+            },
+        ));
+    }
+    for (time, kind, who) in [(15., 'q', "a"), (16., 'q', "b"), (80., 'p', "a")] {
+        d.moments.push(Moment {
+            time,
+            kind,
+            who: who.into(),
+            frags: 0,
+        });
+    }
+    let t = tally_of(&d, "a", 75.);
+    assert_eq!((t.quads, t.pents, t.took[11], t.took[12]), (1, 0, 2, 0));
+    assert_eq!((t.deaths, t.frags, t.life_frags), (2, 2, 0));
+    assert_eq!((t.life, t.usual_life, t.usual_frags), (15., 30., 1.));
+    assert_eq!(tally_of(&d, "a", 95.).life_frags, 1);
+    assert_eq!(tally_of(&d, "nobody", 95.).deaths, 0);
 }

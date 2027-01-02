@@ -5,6 +5,7 @@ pub mod commands;
 pub mod console;
 pub mod motion;
 pub mod number;
+mod pattern;
 pub mod prediction;
 pub mod script;
 pub mod settings;
