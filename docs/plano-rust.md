@@ -38,9 +38,9 @@ Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloquea
 | 12 | Janela, input, áudio e frame pacing | 01, 02 | Concluída | @tibazera | Integrada em `rust`; [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53261519142) |
 | 13 | Cena, mundo, modelos e materiais | 04, 11 | Concluída | @tibazera (com Codex) | Integrada em `rust`; 20 vistas comparadas com o C++ por `check_view.py`; CI do desenho: [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53263513385) |
 | 14 | Backend de interface e fontes | 05, 11, 12 | Concluída | @tibazera | Direto em `rust`; 24 páginas iguais às do C++ em 1920x1080 por `check_ui.py`; [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53265204615) |
-| 15 | CSQC: builtins e integração do cliente | 09, 13 | Livre | — | — |
-| 16 | Iluminação, efeitos e pós-processamento | 13 | Livre | — | — |
-| 17 | Telas, HUDs, temas e minimapa | 07, 14 | Livre | — | — |
+| 15 | CSQC: builtins e integração do cliente | 09, 13 | Em andamento | @tibazera (com Codex) | `rust-etapa-15` |
+| 16 | Iluminação, efeitos e pós-processamento | 13 | Em andamento | @tibazera (com Codex) | `rust-etapa-16` |
+| 17 | Telas, HUDs, temas e minimapa | 07, 14 | Em andamento | @tibazera (com Codex) | `rust-etapa-17` |
 | 18 | Recursos de jogo, transmissão e Speed Jump | 07, 10, 17 | Livre | — | — |
 | 19 | Servidor: host, rede, snapshots e VM | 06, 08, 09 | Concluída | @tibazera (com Codex) | Física, monstros, visão, sons e pacotes iguais aos do MVDSV, conferidos passo a passo contra ele (`check_server.py`); [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53268347247) |
 | 20 | Jogo local, regras KTX e bots | 19 | Em andamento | @tibazera | Direto em `rust` |
